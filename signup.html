@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Choose Account Type | Paddle Petal</title>
+
+    <!-- Load Nunito to match the rest of the Paddle Petal pages -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet"
+    >
+
+    <!-- Bootstrap 5.2.3 CDN, from link 1: Get started with Bootstrap -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Nunito", sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f2f7ff;
+            color: #112f59;
+        }
+
+        .role-header {
+            padding: 24px 6%;
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            color: #112f59;
+            text-decoration: none;
+        }
+
+        .brand-logo {
+            width: 58px;
+            height: 58px;
+            object-fit: contain;
+        }
+
+        .brand-name {
+            color: #112f59;
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            line-height: 1;
+        }
+
+        .role-main {
+            width: min(900px, 92%);
+            margin: auto;
+            padding: 40px 0 70px;
+            text-align: center;
+        }
+
+        .role-main h1 {
+            margin-bottom: 12px;
+            color: #112f59;
+            font-size: clamp(2.3rem, 5vw, 3.5rem);
+            font-weight: 900;
+        }
+
+        .role-intro {
+            margin-bottom: 36px;
+            color: #637b9e;
+            font-size: 1.15rem;
+        }
+
+        .role-card {
+            height: 100%;
+            padding: 34px 28px;
+            border: 1px solid #d5e3f6;
+            border-radius: 22px;
+            background-color: #ffffff;
+            box-shadow: 0 12px 30px rgba(17, 47, 89, 0.08);
+            text-align: left;
+        }
+
+        .role-card h2 {
+            margin-bottom: 12px;
+            color: #112f59;
+            font-size: 1.7rem;
+            font-weight: 900;
+        }
+
+        .role-card p {
+            min-height: 56px;
+            color: #637b9e;
+            line-height: 1.6;
+        }
+
+        .role-link {
+            display: inline-block;
+            margin-top: 16px;
+            padding: 13px 22px;
+            border-radius: 999px;
+            background-color: #147bd1;
+            color: #ffffff;
+            font-size: 1rem;
+            font-weight: 800;
+            text-align: center;
+            text-decoration: none;
+        }
+
+        .role-link:hover,
+        .role-link:focus {
+            background-color: #1069b5;
+            color: #ffffff;
+        }
+
+        .back-link {
+            color: #147bd1;
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 576px) {
+            .role-header {
+                padding: 18px 5%;
+            }
+
+            .brand-logo {
+                width: 46px;
+                height: 46px;
+            }
+
+            .brand-name {
+                font-size: 20px;
+            }
+
+            .role-main {
+                padding-top: 28px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header class="role-header">
+        <a class="brand" href="main.html">
+            <!-- Update the path if your image logo has a different filename -->
+            <img class="brand-logo" src="images/logo.png" alt="">
+            <strong class="brand-name">PADDLE PETAL</strong>
+        </a>
+    </header>
+
+    <main class="role-main">
+        <h1>Create an account</h1>
+        <p class="role-intro">How would you like to use Paddle Petal?</p>
+
+        <!-- Bootstrap 5.2.3 grid and gutter classes, from links 9 and 11 -->
+        <section class="row g-4" aria-label="Choose an account type">
+            <article class="col-12 col-md-6">
+                <section class="role-card">
+                    <h2>I'm a player</h2>
+                    <p>
+                        Find courts, book a time, and join open-play games
+                        with other players.
+                    </p>
+                    <a class="role-link" href="signup-player.html">
+                        Sign up as a player
+                    </a>
+                </section>
+            </article>
+
+            <article class="col-12 col-md-6">
+                <section class="role-card">
+                    <h2>I'm a host</h2>
+                    <p>
+                        List your court, set your rental details, and let
+                        players discover your venue.
+                    </p>
+                    <a class="role-link" href="signup-host.html">
+                        Sign up as a host
+                    </a>
+                </section>
+            </article>
+        </section>
+
+        <p class="mt-4">
+            Already have an account?
+            <a class="back-link" href="login.html">Log in</a>
+        </p>
+    </main>
+</body>
+</html>

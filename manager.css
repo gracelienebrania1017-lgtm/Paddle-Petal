@@ -1,0 +1,680 @@
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    color: #102d55;
+    background-color: #f5f9ff;
+    font-family: "Quicksand", sans-serif;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* Keep the logo and account controls in the top header. */
+.manager-header {
+    position: sticky;
+    top: 0;
+    z-index: 1030;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 78px;
+    padding: 10px 3%;
+    border-bottom: 1px solid #e3ecf8;
+    background-color: #ffffff;
+    gap: 12px;
+}
+
+/* Brand logo and name. */
+.manager-brand {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.1rem;
+    font-weight: 900;
+    gap: 7px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.manager-brand img {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+}
+
+/* Put the dashboard links in a fixed sidebar below the top header. */
+.manager-nav {
+    position: fixed;
+    top: 78px;
+    bottom: 0;
+    left: 0;
+    z-index: 1020;
+    display: flex !important;
+    flex: none;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch;
+    justify-content: flex-start;
+    width: 250px;
+    min-width: 0;
+    padding: 22px 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-right: 1px solid #e3ecf8;
+    background-color: #ffffff;
+    gap: 7px;
+    scrollbar-width: thin;
+}
+
+.manager-nav .nav-link {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    color: #284567;
+    font-size: 0.92rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.manager-nav .nav-link:hover,
+.manager-nav .nav-link:focus,
+.manager-nav .nav-link.active,
+.manager-nav .nav-link[aria-current="page"] {
+    color: #1479d2;
+    background-color: #e8f3ff;
+}
+
+.manager-account {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    margin: 0;
+    color: #102d55;
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+    gap: 7px;
+}
+
+.manager-account i {
+    color: #1479d2;
+}
+
+/* Leave room for the sidebar beside the dashboard content. */
+.manager-page {
+    width: calc(100% - 250px);
+    max-width: none;
+    margin: 0 0 0 250px;
+    padding: 36px 4% 50px;
+}
+
+.manager-welcome {
+    margin-bottom: 26px;
+    scroll-margin-top: 100px;
+}
+
+.manager-eyebrow {
+    margin: 0 0 8px;
+    color: #1479d2;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+}
+
+.manager-welcome h1 {
+    margin: 0;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(2rem, 4vw, 3.1rem);
+    font-weight: 900;
+}
+
+.manager-welcome > p:last-child {
+    margin: 8px 0 0;
+    color: #71839d;
+    font-size: 1.05rem;
+}
+
+.manager-statistics {
+    margin-bottom: 14px;
+}
+
+.manager-stat-card {
+    border: 1px solid #dce7f3;
+    border-radius: 17px;
+    box-shadow: 0 8px 22px rgba(16, 45, 85, 0.05);
+}
+
+.manager-stat-card .card-body {
+    padding: 23px;
+}
+
+.manager-stat-label {
+    margin: 0;
+    color: #71839d;
+    font-weight: 700;
+}
+
+.manager-stat-number {
+    margin: 4px 0;
+    color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 2.2rem;
+    font-weight: 900;
+}
+
+.manager-stat-note {
+    margin: 0;
+    color: #71839d;
+    font-size: 0.9rem;
+}
+
+.manager-panel {
+    margin-top: 26px;
+    padding: 26px;
+    border: 1px solid #dce7f3;
+    border-radius: 20px;
+    background-color: #ffffff;
+    box-shadow: 0 8px 24px rgba(16, 45, 85, 0.05);
+    scroll-margin-top: 100px;
+}
+
+.manager-panel-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.manager-panel-heading h2 {
+    margin: 0 0 5px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.8rem;
+    font-weight: 900;
+}
+
+.manager-panel-heading p:last-child {
+    margin: 0;
+    color: #71839d;
+}
+
+.manager-form-card {
+    margin-bottom: 20px;
+    padding: 22px;
+    border: 1px solid #dce7f3;
+    border-radius: 16px;
+    background-color: #f5f9ff;
+}
+
+.manager-form-card h3,
+.manager-block-list > h3 {
+    margin: 0 0 16px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.25rem;
+    font-weight: 900;
+}
+
+.manager-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.manager-form-grid label {
+    display: flex;
+    flex-direction: column;
+    color: #284567;
+    font-size: 0.9rem;
+    font-weight: 700;
+    gap: 6px;
+}
+
+.manager-form-grid input,
+.manager-form-grid select {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    border: 1px solid #cbdcf4;
+    border-radius: 10px;
+    color: #18365c;
+    background-color: #ffffff;
+    font: inherit;
+}
+
+.manager-form-grid input:focus,
+.manager-form-grid select:focus {
+    border-color: #1479d2;
+    outline: 3px solid rgba(20, 121, 210, 0.14);
+}
+
+.manager-field-wide {
+    grid-column: 1 / -1;
+}
+
+.manager-button {
+    min-height: 46px;
+    padding: 11px 18px;
+    border: 0;
+    border-radius: 30px;
+    color: #ffffff;
+    background-color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1rem;
+    font-weight: 900;
+    cursor: pointer;
+}
+
+.manager-button:hover {
+    background-color: #102d55;
+}
+
+.manager-remove-button {
+    min-height: 40px;
+    padding: 9px 14px;
+    border: 1px solid #cbdcf4;
+    border-radius: 24px;
+    color: #102d55;
+    background-color: #ffffff;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.manager-remove-button:hover {
+    border-color: #1479d2;
+    color: #1479d2;
+}
+
+.manager-court-list,
+.manager-session-list {
+    display: grid;
+    gap: 16px;
+}
+
+/* Separates each editable list from its form. */
+.manager-subsection-heading {
+    margin: 22px 0 14px;
+}
+
+.manager-subsection-heading h3 {
+    margin: 0;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.25rem;
+    font-weight: 900;
+}
+
+.manager-subsection-heading p {
+    margin: 4px 0 0;
+    color: #71839d;
+}
+
+.manager-listing-card {
+    padding: 20px;
+    border: 1px solid #dce7f3;
+    border-radius: 15px;
+    background-color: #ffffff;
+}
+
+.manager-listing-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    gap: 16px;
+}
+
+.manager-listing-heading h3 {
+    margin: 0;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.25rem;
+    font-weight: 900;
+}
+
+.manager-listing-heading p {
+    margin: 4px 0 0;
+    color: #71839d;
+}
+
+.manager-status {
+    padding: 6px 12px;
+    border-radius: 20px;
+    color: #1479d2;
+    background-color: #e8f3ff;
+    font-size: 0.82rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.manager-listing-card > form:last-child {
+    margin-top: 12px;
+}
+
+.manager-block-list {
+    margin-top: 24px;
+}
+
+.manager-block-row,
+.manager-booking-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 17px 0;
+    border-top: 1px solid #e3ecf8;
+    gap: 18px;
+}
+
+.manager-block-row h4,
+.manager-booking-row h3 {
+    margin: 0;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.1rem;
+    font-weight: 900;
+}
+
+.manager-block-row p,
+.manager-booking-row p {
+    margin: 4px 0 0;
+    color: #71839d;
+}
+
+.manager-booking-row > strong {
+    color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.1rem;
+    white-space: nowrap;
+}
+
+.manager-booking-time {
+    text-align: right;
+}
+
+.manager-empty-state {
+    padding: 22px;
+    border: 1px dashed #cbdcf4;
+    border-radius: 14px;
+    color: #71839d;
+    background-color: #f5f9ff;
+    text-align: center;
+}
+
+.manager-empty-state h3 {
+    margin: 0 0 5px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.15rem;
+    font-weight: 900;
+}
+
+.manager-empty-state p {
+    margin: 0;
+}
+
+.manager-footer {
+    padding: 30px 0 0;
+    color: #71839d;
+    text-align: center;
+}
+
+.manager-footer p {
+    margin: 0;
+}
+
+/* Court edit form and live court-booking card preview. */
+.manager-court-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(250px, 0.8fr);
+    align-items: start;
+    gap: 20px;
+}
+
+.manager-court-fields {
+    min-width: 0;
+}
+
+.manager-image-upload-field {
+    align-items: flex-start;
+}
+
+.manager-image-upload-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 9px 16px;
+    border: 1px solid #cbdcf4;
+    border-radius: 24px;
+    color: #1479d2;
+    background-color: #ffffff;
+    font-weight: 800;
+    gap: 8px;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.manager-image-upload-button:hover {
+    border-color: #1479d2;
+    color: #ffffff;
+    background-color: #1479d2;
+}
+
+.manager-image-input {
+    position: absolute;
+    width: 1px !important;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.manager-image-input:focus-visible + small {
+    outline: 3px solid rgba(20, 121, 210, 0.2);
+}
+
+.manager-image-upload-field small {
+    color: #71839d;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.manager-image-filename {
+    overflow-wrap: anywhere;
+}
+
+.manager-booking-preview {
+    overflow: hidden;
+    border: 1px solid #dce7f3;
+    border-radius: 16px;
+    background-color: #ffffff;
+    box-shadow: 0 8px 22px rgba(16, 45, 85, 0.06);
+}
+
+.manager-preview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    color: #284567;
+    font-size: 0.8rem;
+    gap: 8px;
+}
+
+.manager-preview-heading .manager-status {
+    padding: 5px 10px;
+    font-size: 0.72rem;
+}
+
+.manager-preview-image {
+    height: 175px;
+    overflow: hidden;
+    background-color: #e8f3ff;
+}
+
+.manager-preview-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.manager-preview-image img[hidden],
+.manager-preview-placeholder[hidden] {
+    display: none;
+}
+
+.manager-preview-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 20px;
+    color: #71839d;
+    background: linear-gradient(135deg, #edf5ff, #d9eaff);
+    font-size: 0.9rem;
+    text-align: center;
+}
+
+.manager-preview-details {
+    padding: 15px;
+}
+
+.manager-preview-details h4 {
+    overflow: hidden;
+    margin: 0 0 4px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.12rem;
+    font-weight: 900;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.manager-preview-details p {
+    margin: 4px 0 0;
+    color: #71839d;
+    font-size: 0.88rem;
+}
+
+.manager-preview-price strong {
+    margin-left: 4px;
+    color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1rem;
+    font-weight: 900;
+}
+
+.manager-preview-availability {
+    color: #1479d2 !important;
+}
+
+.manager-preview-availability i {
+    margin-right: 4px;
+}
+
+/* Narrow the sidebar and adjust the content as the viewport gets smaller. */
+@media (max-width: 1150px) {
+    .manager-nav {
+        width: 220px;
+    }
+
+    .manager-page {
+        width: calc(100% - 220px);
+        margin-left: 220px;
+    }
+}
+
+@media (max-width: 900px) {
+    .manager-court-editor {
+        grid-template-columns: 1fr;
+    }
+
+    .manager-booking-preview {
+        max-width: 520px;
+    }
+}
+
+@media (max-width: 600px) {
+    .manager-header {
+        padding: 8px 2%;
+        gap: 5px;
+    }
+
+    .manager-brand {
+        font-size: 0.82rem;
+        gap: 4px;
+    }
+
+    .manager-brand img {
+        width: 30px;
+        height: 30px;
+    }
+
+    .manager-account {
+        font-size: 0.7rem;
+        gap: 4px;
+    }
+
+    .manager-nav {
+        top: 78px;
+        width: 165px;
+        padding: 16px 8px;
+        gap: 5px;
+    }
+
+    .manager-nav .nav-link {
+        padding: 9px 7px;
+        font-size: 0.72rem;
+    }
+
+    .manager-page {
+        width: calc(100% - 165px);
+        margin-left: 165px;
+        padding: 26px 5% 40px;
+    }
+
+    .manager-panel {
+        padding: 19px 16px;
+    }
+
+    .manager-form-card {
+        padding: 17px;
+    }
+
+    .manager-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .manager-field-wide {
+        grid-column: auto;
+    }
+
+    .manager-block-row,
+    .manager-booking-row {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .manager-booking-time {
+        text-align: left;
+    }
+}

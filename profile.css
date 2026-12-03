@@ -1,0 +1,543 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    color: #102d55;
+    background-color: #f5f9ff;
+    font-family: "Quicksand", sans-serif;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.profile-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 78px;
+    padding: 12px 5%;
+    border-bottom: 1px solid #e3ecf8;
+    background-color: #ffffff;
+}
+
+.profile-brand {
+    display: inline-flex;
+    align-items: center;
+    color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.35rem;
+    font-weight: 900;
+    gap: 10px;
+    text-transform: uppercase;
+}
+
+.profile-brand img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+.back-to-courts {
+    color: #1479d2;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.back-to-courts:hover {
+    color: #102d55;
+}
+
+.back-to-courts i {
+    margin-right: 6px;
+}
+
+.profile-page {
+    width: calc(100% - 48px);
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 36px 0 64px;
+}
+
+.profile-welcome {
+    margin: 0 0 26px;
+}
+
+.profile-welcome h1 {
+    margin: 0;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(2.2rem, 4vw, 3.5rem);
+    font-weight: 900;
+}
+
+.profile-welcome > p:last-child {
+    margin: 6px 0 0;
+    color: #71839d;
+    font-size: 1.05rem;
+    line-height: 1.6;
+}
+
+.profile-eyebrow {
+    margin: 0 0 8px;
+    color: #1479d2;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+}
+
+.profile-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.72fr) minmax(0, 1.8fr);
+    align-items: start;
+    gap: 24px;
+}
+
+.profile-sidebar {
+    min-width: 0;
+}
+
+.profile-summary-card {
+    position: sticky;
+    top: 24px;
+    padding: 30px 24px;
+    border: 1px solid #dce7f3;
+    border-radius: 22px;
+    color: #ffffff;
+    background-color: #102d55;
+    box-shadow: 0 12px 28px rgba(16, 45, 85, 0.12);
+    text-align: center;
+}
+
+.profile-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 142px;
+    height: 142px;
+    margin: 0 auto 20px;
+    overflow: hidden;
+    border: 5px solid #ffffff;
+    border-radius: 50%;
+    color: #1479d2;
+    background-color: #e7f1ff;
+    font-size: 3.25rem;
+}
+
+.profile-avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.profile-summary-card .profile-eyebrow {
+    color: #8cc9ff;
+}
+
+.profile-summary-card h2 {
+    margin: 0;
+    color: #ffffff;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.65rem;
+    font-weight: 900;
+    overflow-wrap: anywhere;
+}
+
+.profile-email {
+    margin: 8px 0 20px;
+    color: #d9e9fb;
+    overflow-wrap: anywhere;
+}
+
+.profile-edit-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 20px;
+    border-radius: 30px;
+    color: #102d55;
+    background-color: #ffffff;
+    font-weight: 800;
+    gap: 10px;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.profile-edit-link:hover {
+    color: #102d55;
+    background-color: #ddecff;
+    transform: translateY(-1px);
+}
+
+/* Desktop profile dashboard: bookings and edit sections appear in two columns. */
+.profile-main-content {
+    display: grid !important;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-areas:
+        "courts history"
+        "openplay edit";
+    align-items: start;
+    gap: 20px;
+}
+
+#upcoming-court-bookings {
+    grid-area: courts;
+}
+
+#play-history {
+    grid-area: history;
+}
+
+#upcoming-open-play {
+    grid-area: openplay;
+}
+
+#edit-profile {
+    grid-area: edit;
+}
+
+.profile-content-card {
+    min-width: 0;
+    padding: 24px;
+    border: 1px solid #dce7f3;
+    border-radius: 20px;
+    background-color: #ffffff;
+    box-shadow: 0 8px 24px rgba(16, 45, 85, 0.06);
+    scroll-margin-top: 20px;
+}
+
+.section-heading {
+    margin-bottom: 18px;
+}
+
+.section-heading h2 {
+    margin: 0 0 6px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.55rem;
+    font-weight: 900;
+    line-height: 1.25;
+}
+
+.section-heading > p:last-child {
+    margin: 0;
+    color: #71839d;
+    line-height: 1.55;
+}
+
+.booking-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    margin-top: 12px;
+    padding: 16px;
+    border: 1px solid #dce7f3;
+    border-radius: 15px;
+    background-color: #f5f9ff;
+    gap: 12px;
+}
+
+.booking-card-description {
+    min-width: 0;
+}
+
+.booking-type {
+    margin: 0 0 4px;
+    color: #1479d2;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.booking-card h3 {
+    margin: 0;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.1rem;
+    font-weight: 900;
+    overflow-wrap: anywhere;
+}
+
+.booking-location {
+    margin: 4px 0 0;
+    color: #71839d;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.booking-time {
+    color: #203d63;
+    font-size: 0.88rem;
+    text-align: right;
+}
+
+.booking-time p {
+    margin: 0;
+}
+
+.booking-price {
+    margin: 0;
+    color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1rem;
+    font-weight: 900;
+    white-space: nowrap;
+}
+
+/* Places the cancel action below the booking details and aligns it to the right. */
+.cancel-booking-form {
+    display: flex !important;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    width: 100%;
+    margin: 6px 0 0;
+}
+
+.cancel-booking-button {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    min-width: 150px;
+    min-height: 40px;
+    padding: 9px 18px;
+    border: 0 !important;
+    border-radius: 24px !important;
+    color: #ffffff !important;
+    background-color: #1479d2 !important;
+    box-shadow: 0 4px 10px rgba(20, 121, 210, 0.16);
+    font-family: "Nunito", sans-serif !important;
+    font-size: 0.92rem !important;
+    font-weight: 800 !important;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.cancel-booking-button:hover {
+    color: #ffffff !important;
+    background-color: #102d55 !important;
+    transform: translateY(-1px);
+}
+
+.cancel-booking-button:focus-visible {
+    outline: 3px solid rgba(20, 121, 210, 0.28);
+    outline-offset: 3px;
+}
+
+.empty-state {
+    padding: 26px 18px;
+    border: 1px solid #dce7f3;
+    border-radius: 16px;
+    background-color: #f5f9ff;
+    text-align: center;
+}
+
+.empty-state-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    color: #1479d2;
+    background-color: #e3f1ff;
+    font-size: 1.35rem;
+}
+
+.empty-state h3 {
+    margin: 0 0 6px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.15rem;
+    font-weight: 900;
+}
+
+.empty-state p {
+    max-width: 420px;
+    margin: 0 auto;
+    color: #71839d;
+    line-height: 1.55;
+}
+
+.profile-edit-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.profile-edit-form label {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    color: #203d63;
+    font-size: 0.9rem;
+    font-weight: 700;
+    gap: 7px;
+}
+
+.profile-edit-form input,
+.profile-edit-form select {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    border: 1px solid #cbdcf4;
+    border-radius: 11px;
+    color: #18365c;
+    background-color: #ffffff;
+    font: inherit;
+}
+
+.profile-edit-form input:focus,
+.profile-edit-form select:focus {
+    border-color: #1479d2;
+    outline: 3px solid rgba(20, 121, 210, 0.15);
+}
+
+.profile-edit-form input[readonly] {
+    color: #647b99;
+    background-color: #f5f9ff;
+}
+
+.profile-edit-form input[type="file"] {
+    padding: 8px;
+}
+
+.profile-edit-form small {
+    color: #71839d;
+    font-weight: 500;
+}
+
+.profile-field-wide {
+    grid-column: 1 / -1;
+}
+
+.profile-save-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 40px;
+    color: #ffffff;
+    background-color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1rem;
+    font-weight: 900;
+    cursor: pointer;
+    gap: 10px;
+}
+
+.profile-save-button:hover {
+    color: #ffffff;
+    background-color: #102d55;
+}
+
+@media (max-width: 1100px) {
+    .profile-layout {
+        grid-template-columns: minmax(220px, 0.65fr) minmax(0, 1.8fr);
+        gap: 18px;
+    }
+
+    .profile-main-content {
+        gap: 16px;
+    }
+
+    .profile-content-card {
+        padding: 20px;
+    }
+
+    .booking-card {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .booking-price {
+        grid-column: 2;
+        text-align: right;
+    }
+}
+
+@media (max-width: 850px) {
+    .profile-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .profile-summary-card {
+        position: static;
+        max-width: 600px;
+        width: 100%;
+        margin: 0 auto;
+    }
+}
+
+@media (max-width: 650px) {
+    .profile-page-header {
+        padding-right: 5%;
+        padding-left: 5%;
+    }
+
+    .profile-brand {
+        font-size: 1.05rem;
+    }
+
+    .profile-brand img {
+        width: 36px;
+        height: 36px;
+    }
+
+    .back-to-courts {
+        font-size: 0.88rem;
+    }
+
+    .profile-page {
+        width: calc(100% - 28px);
+        padding: 26px 0 44px;
+    }
+
+    .profile-main-content {
+        grid-template-columns: 1fr !important;
+        grid-template-areas:
+            "courts"
+            "openplay"
+            "history"
+            "edit";
+    }
+
+    .profile-content-card {
+        padding: 20px 16px;
+    }
+
+    .booking-card {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+    }
+
+    .booking-time {
+        text-align: right;
+    }
+
+    .cancel-booking-form {
+        grid-column: 1 / -1;
+    }
+
+    .cancel-booking-button {
+        width: 100%;
+    }
+
+    .profile-edit-form {
+        grid-template-columns: 1fr;
+    }
+
+    .profile-field-wide {
+        grid-column: auto;
+    }
+}

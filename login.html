@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Log in | Paddle Petal</title>
+
+    <!-- Nunito font used across the Paddle Petal website -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet"
+    >
+
+    <!-- Bootstrap 5.2.3 CDN, from link 1: Get started with Bootstrap -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Nunito", sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f2f7ff;
+            color: #112f59;
+        }
+
+        .login-header {
+            padding: 24px 6%;
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            color: #112f59;
+            text-decoration: none;
+        }
+
+        .brand-logo {
+            width: 58px;
+            height: 58px;
+            object-fit: contain;
+        }
+
+        .brand-name {
+            color: #112f59;
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            line-height: 1;
+        }
+
+        .login-main {
+            width: min(620px, 92%);
+            margin: 30px auto 70px;
+        }
+
+        .login-card {
+            padding: 40px;
+            border: 1px solid #d5e3f6;
+            border-radius: 22px;
+            background-color: #ffffff;
+            box-shadow: 0 12px 30px rgba(17, 47, 89, 0.08);
+        }
+
+        .login-card h1 {
+            margin-bottom: 8px;
+            color: #112f59;
+            font-size: clamp(2.2rem, 5vw, 3rem);
+            font-weight: 900;
+        }
+
+        .login-intro {
+            margin-bottom: 28px;
+            color: #637b9e;
+            font-size: 1.1rem;
+        }
+
+        .login-card label {
+            display: block;
+            margin-bottom: 8px;
+            color: #112f59;
+            font-size: 1rem;
+            font-weight: 800;
+        }
+
+        .login-card .form-control,
+        .login-card .form-select {
+            min-height: 58px;
+            border: 1px solid #d0def2;
+            border-radius: 15px;
+            color: #112f59;
+            font-size: 1rem;
+        }
+
+        .login-card .form-control:focus,
+        .login-card .form-select:focus {
+            border-color: #147bd1;
+            box-shadow: 0 0 0 0.2rem rgba(20, 123, 209, 0.15);
+        }
+
+        .login-button {
+            width: 100%;
+            min-height: 58px;
+            border: 0;
+            border-radius: 15px;
+            background-color: #147bd1;
+            color: #ffffff;
+            font-size: 1.1rem;
+            font-weight: 900;
+        }
+
+        .login-button:hover,
+        .login-button:focus {
+            background-color: #1069b5;
+            color: #ffffff;
+        }
+
+        .signup-prompt {
+            margin: 24px 0 0;
+            color: #637b9e;
+            text-align: center;
+        }
+
+        .signup-link {
+            color: #147bd1;
+            font-weight: 900;
+            text-decoration: none;
+        }
+
+        .signup-link:hover {
+            text-decoration: underline;
+        }
+
+        .login-modal .modal-content {
+            border: 1px solid #d5e3f6;
+            border-radius: 18px;
+            color: #112f59;
+        }
+
+        .login-modal .modal-title {
+            font-weight: 900;
+        }
+
+        @media (max-width: 576px) {
+            .login-header {
+                padding: 18px 5%;
+            }
+
+            .brand-logo {
+                width: 46px;
+                height: 46px;
+            }
+
+            .brand-name {
+                font-size: 20px;
+            }
+
+            .login-card {
+                padding: 28px 22px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header class="login-header">
+        <a class="brand" href="main.html">
+            <!-- Update the path if your logo image has a different filename -->
+            <img class="brand-logo" src="images/logo.png" alt="">
+            <strong class="brand-name">PADDLE PETAL</strong>
+        </a>
+    </header>
+
+    <main class="login-main">
+        <section class="login-card">
+            <h1>Welcome back</h1>
+            <p class="login-intro">
+                Log in to your Paddle Petal player or host account.
+            </p>
+
+            <form action="login.php" method="post">
+                <fieldset class="mb-3">
+                    <label for="accountrole">Log in as</label>
+                    <!-- Bootstrap 5.2.3 form-select class, from link 22: Select -->
+                    <select
+                        class="form-select"
+                        id="accountrole"
+                        name="accountrole"
+                        required
+                    >
+                        <option value="" selected disabled>Choose account type</option>
+                        <option value="player">Player</option>
+                        <option value="host">Host</option>
+                    </select>
+                </fieldset>
+
+                <fieldset class="mb-3">
+                    <label for="loginemail">Email</label>
+                    <!-- Bootstrap 5.2.3 form-control class, from link 21: Form controls -->
+                    <input
+                        class="form-control"
+                        type="email"
+                        id="loginemail"
+                        name="loginemail"
+                        placeholder="hello@paddlepetal.ph"
+                        autocomplete="email"
+                        required
+                    >
+                </fieldset>
+
+                <fieldset class="mb-4">
+                    <label for="loginpassword">Password</label>
+                    <input
+                        class="form-control"
+                        type="password"
+                        id="loginpassword"
+                        name="loginpassword"
+                        placeholder="Enter your password"
+                        autocomplete="current-password"
+                        required
+                    >
+                </fieldset>
+
+                <!-- Bootstrap 5.2.3 button class, from link 33: Buttons -->
+                <button class="login-button" type="submit">Log in</button>
+            </form>
+
+            <p class="signup-prompt">
+                New to Paddle Petal?
+                <a class="signup-link" href="signup.html">Create an account</a>
+            </p>
+        </section>
+    </main>
+
+    <!-- Bootstrap 5.2.3 modal, from link 41: Modal -->
+    <section
+        class="modal fade login-modal"
+        id="loginErrorModal"
+        tabindex="-1"
+        aria-labelledby="loginErrorTitle"
+        aria-hidden="true"
+    >
+        <article class="modal-dialog modal-dialog-centered">
+            <section class="modal-content">
+                <header class="modal-header">
+                    <h2 class="modal-title fs-5" id="loginErrorTitle">
+                        Login failed
+                    </h2>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Close"
+                    ></button>
+                </header>
+
+                <section class="modal-body" id="loginErrorMessage">
+                    Incorrect email, password, or account type. Please try again.
+                </section>
+
+                <footer class="modal-footer">
+                    <button
+                        type="button"
+                        class="btn btn-primary"
+                        data-bs-dismiss="modal"
+                    >
+                        Try again
+                    </button>
+                </footer>
+            </section>
+        </article>
+    </section>
+
+    <!-- Bootstrap 5.2.3 JavaScript bundle, from link 3: JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const loginParameters = new URLSearchParams(window.location.search);
+        const loginResult = loginParameters.get("login");
+
+        if (loginResult === "failed" || loginResult === "error") {
+            const loginErrorModal = document.getElementById("loginErrorModal");
+            const loginErrorMessage = document.getElementById("loginErrorMessage");
+
+            if (loginResult === "error") {
+                loginErrorMessage.textContent =
+                    "We could not complete your login. Please try again.";
+            }
+
+            bootstrap.Modal.getOrCreateInstance(loginErrorModal).show();
+
+            window.history.replaceState(
+                {},
+                document.title,
+                window.location.pathname
+            );
+        }
+    </script>
+</body>
+</html>

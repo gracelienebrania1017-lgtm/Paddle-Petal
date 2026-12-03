@@ -1,0 +1,187 @@
+/* Base login-page styling */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background-color: #f2f7fd;
+    color: #102d55;
+    font-family: "Quicksand", sans-serif;
+}
+
+#login-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+}
+
+/* Centered login content */
+#login-card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 720px;
+    min-height: 680px;
+    margin: auto;
+    padding: 2.5rem clamp(1.5rem, 5vw, 3.5rem);
+}
+
+#login-topbar {
+    min-height: 64px;
+}
+
+#brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.45rem;
+    font-weight: 900;
+    text-decoration: none;
+}
+
+#brand-logo {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+}
+
+#login-content {
+    width: 100%;
+    max-width: 500px;
+    margin: auto;
+    padding: 1.5rem 0;
+}
+
+#login-content h1 {
+    margin: 0 0 0.7rem;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(2.5rem, 4vw, 3.25rem);
+    font-weight: 900;
+    line-height: 1.1;
+}
+
+#login-description {
+    margin-bottom: 1.5rem;
+    color: #506987;
+    font-size: 1.1rem;
+    line-height: 1.55;
+}
+
+/* Login form fields */
+#login-form .form-label {
+    display: block;
+    margin: 0.85rem 0 0.5rem;
+    color: #102d55;
+    font-weight: 700;
+}
+
+#login-form .form-select {
+    min-height: 58px;
+    margin-bottom: 0.3rem;
+    border: 1px solid #d2def0;
+    border-radius: 14px;
+    color: #102d55;
+    font-family: "Quicksand", sans-serif;
+}
+
+#login-form .form-select:focus {
+    border-color: #8bb9ee;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.12);
+}
+
+#email-input-group,
+#password-input-group {
+    display: flex;
+    width: 100%;
+    margin-bottom: 1.25rem;
+}
+
+#email-input-group .input-group-text,
+#password-input-group .input-group-text {
+    flex: 0 0 auto;
+    padding: 0 1rem;
+    border: 1px solid #d2def0;
+    border-right: 0;
+    border-radius: 14px 0 0 14px;
+    background-color: #ffffff;
+    color: #5b708d;
+}
+
+#email-input-group .form-control,
+#password-input-group .form-control {
+    flex: 1 1 auto;
+    width: 1%;
+    min-width: 0;
+    min-height: 58px;
+    padding: 0.75rem 1rem;
+    border: 1px solid #d2def0;
+    border-left: 0;
+    border-radius: 0 14px 14px 0;
+    color: #102d55;
+    font-family: "Quicksand", sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+#email-input-group .form-control:focus,
+#password-input-group .form-control:focus {
+    border-color: #8bb9ee;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.12);
+}
+
+/* Main login button */
+#login-submit {
+    min-height: 60px;
+    margin-top: 0.5rem;
+    border: 0;
+    border-radius: 14px;
+    background-color: #1479d2;
+    box-shadow: 0 12px 22px rgba(20, 121, 210, 0.2);
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+#login-submit i {
+    margin-left: 0.4rem;
+}
+
+/* Create-account link */
+#signup-prompt {
+    margin: 2rem 0 0;
+    color: #526a88;
+    text-align: center;
+}
+
+#signup-prompt a {
+    color: #0877d1;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Responsive layout */
+@media (max-width: 575.98px) {
+    #login-page {
+        padding: 12px;
+    }
+
+    #login-card {
+        min-height: 0;
+        padding: 1.5rem 1.25rem;
+    }
+
+    #brand {
+        font-size: 1.15rem;
+    }
+
+    #brand-logo {
+        width: 36px;
+        height: 36px;
+    }
+}

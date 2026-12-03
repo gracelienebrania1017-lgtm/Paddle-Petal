@@ -1,0 +1,102 @@
+/* Give the search form space before the open-play cards. */
+.open-play-search {
+    margin: 0 auto 32px;
+}
+
+/* Make the Open Play page title bold. */
+.open-play-heading h1 {
+    margin: 0 0 8px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(2rem, 4vw, 3rem);
+    font-weight: 900;
+}
+
+/* Make each card title larger than its schedule text. */
+.open-play-card h2 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 58px;
+    margin: 0 0 14px;
+    overflow: hidden;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(1.5rem, 2vw, 1.8rem);
+    font-weight: 900;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+}
+
+/* Add space between the schedule and price. */
+.open-play-card .session-details {
+    gap: 14px;
+}
+
+/* Use Quicksand for the price to distinguish it from the schedule. */
+.open-play-card .session-details strong:last-child {
+    color: #1479d2;
+    font-family: "Quicksand", sans-serif;
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+/* Lay out the open-play date and time selectors. */
+.open-play-booking-form {
+    display: grid;
+    margin-top: 18px;
+    gap: 12px;
+    text-align: left;
+}
+
+.open-play-booking-form label {
+    display: flex;
+    flex-direction: column;
+    color: #29466d;
+    font-size: 0.9rem;
+    font-weight: 700;
+    gap: 6px;
+}
+
+.open-play-booking-form input,
+.open-play-booking-form select {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 11px;
+    border: 1px solid #cbdcf4;
+    border-radius: 10px;
+    color: #18365c;
+    background-color: #ffffff;
+    font: inherit;
+}
+
+.open-play-booking-form input:focus,
+.open-play-booking-form select:focus {
+    border-color: #1479d2;
+    outline: 3px solid rgba(20, 121, 210, 0.15);
+}
+
+/* Keep the existing card hover lift. */
+.open-play-card {
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.open-play-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 14px 28px rgba(16, 45, 85, 0.16);
+}
+
+/* Style the message shown when a search has no matches. */
+.open-play-no-results {
+    max-width: 1450px;
+    margin: 28px auto 0;
+    color: #647b99;
+    text-align: center;
+    font-size: 1rem;
+}
+
+@media (max-width: 575px) {
+    .open-play-card:hover {
+        transform: translateY(-4px);
+    }
+}

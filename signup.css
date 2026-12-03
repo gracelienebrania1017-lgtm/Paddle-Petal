@@ -1,0 +1,259 @@
+/* Sets consistent sizing for all signup pages. */
+* {
+    box-sizing: border-box;
+}
+
+/* Sets the existing Paddle Petal background, text color, and font. */
+body {
+    margin: 0;
+    background-color: #f2f7fd;
+    color: #102d55;
+    font-family: "Quicksand", sans-serif;
+}
+
+/* Centers the content and gives tall forms room to scroll. */
+#signup-page {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 32px 24px;
+}
+
+/* Keeps the page content centered. */
+#signup-layout {
+    width: 100%;
+    max-width: 760px;
+    margin: auto;
+}
+
+/* Adds vertical space around the form panel. */
+#signup-panel {
+    padding: 1rem 0;
+}
+
+/* Sets consistent width and alignment for the brand and content. */
+#signup-topbar,
+#signup-content {
+    width: 100%;
+    max-width: 620px;
+    margin-right: auto;
+    margin-left: auto;
+}
+
+/* Separates the brand from the page content. */
+#signup-topbar {
+    margin-bottom: 1.5rem;
+}
+
+/* Aligns the logo with the Paddle Petal wordmark. */
+#brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.45rem;
+    font-weight: 900;
+    text-decoration: none;
+}
+
+/* Sizes the logo. */
+#brand-logo {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+}
+
+/* Styles each signup page title. */
+#signup-content h1 {
+    margin: 0 0 0.7rem;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(2.5rem, 4vw, 3.25rem);
+    font-weight: 900;
+    line-height: 1.1;
+}
+
+/* Styles the short introduction below the title. */
+#signup-description {
+    margin-bottom: 1.5rem;
+    color: #506987;
+    font-size: 1.1rem;
+    line-height: 1.55;
+}
+
+/* Styles Bootstrap form labels with the brand navy color. */
+#signup-form .form-label {
+    margin-bottom: 0.45rem;
+    color: #102d55;
+    font-weight: 700;
+}
+
+/* Styles optional field notes. */
+#signup-form .form-label small {
+    color: #71839c;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+/* Styles Bootstrap text, date, number, time, and select fields. */
+#signup-form .form-control,
+#signup-form .form-select {
+    min-height: 54px;
+    border: 1px solid #d2def0;
+    border-radius: 14px;
+    padding: 0.75rem 1rem;
+    color: #102d55;
+    font-family: "Quicksand", sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+/* Makes the active field easier to see. */
+#signup-form .form-control:focus,
+#signup-form .form-select:focus {
+    border-color: #8bb9ee;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.12);
+}
+
+/* Softens placeholder text. */
+#signup-form .form-control::placeholder {
+    color: #8497b1;
+    opacity: 1;
+}
+
+/* Styles the host court information area. */
+.host-court-panel {
+    margin: 8px 0;
+    padding: 22px;
+    border: 1px solid #d2def0;
+    border-radius: 16px;
+    background-color: #eaf3fd;
+}
+
+/* Styles the host panel heading. */
+.host-court-panel legend {
+    float: none;
+    width: auto;
+    margin: 0;
+    padding: 0 6px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.25rem;
+    font-weight: 900;
+}
+
+/* Styles the short note inside the host panel. */
+.host-court-description {
+    margin: 0 0 16px;
+    color: #506987;
+}
+
+/* Hides the host fields until the host form is selected. */
+#host-fields[hidden] {
+    display: none !important;
+}
+
+/* Styles the account-choice and form-back links. */
+.signup-back-link {
+    margin: 0 0 12px;
+}
+
+.signup-back-link a {
+    color: #1479d2;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.signup-back-link a:hover {
+    text-decoration: underline;
+}
+
+/* Arranges the Player and Host account choices. */
+#account-choice-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 24px;
+}
+
+/* Styles the two account-choice panels using the current palette. */
+.account-choice-card {
+    padding: 24px;
+    border: 1px solid #d2def0;
+    border-radius: 16px;
+    background-color: #ffffff;
+}
+
+/* Styles account-choice headings. */
+.account-choice-card h2 {
+    margin: 0 0 10px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.5rem;
+    font-weight: 900;
+}
+
+/* Styles account-choice descriptions. */
+.account-choice-card p {
+    min-height: 48px;
+    margin: 0 0 20px;
+    color: #506987;
+    line-height: 1.5;
+}
+
+/* Styles the primary signup button in Paddle Petal blue. */
+#signup-submit {
+    min-height: 60px;
+    margin-top: 0.5rem;
+    border: 0;
+    border-radius: 14px;
+    background-color: #1479d2;
+    box-shadow: 0 12px 22px rgba(20, 121, 210, 0.2);
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+/* Centers the prompt to log in. */
+#login-prompt {
+    margin: 1.5rem 0 0;
+    color: #526a88;
+    text-align: center;
+}
+
+/* Styles the login link. */
+#login-prompt a {
+    color: #0877d1;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Adjusts the signup layout on phone screens. */
+@media (max-width: 575.98px) {
+    #signup-page {
+        padding: 18px 16px;
+    }
+
+    #brand {
+        font-size: 1.15rem;
+    }
+
+    #brand-logo {
+        width: 36px;
+        height: 36px;
+    }
+
+    #signup-content h1 {
+        font-size: 2.5rem;
+    }
+
+    #account-choice-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .host-court-panel {
+        padding: 17px;
+    }
+}
