@@ -1,10 +1,410 @@
-/* Give the search form space before the open-play cards. */
-.open-play-search {
-    margin: 0 auto 32px;
+* {
+    box-sizing: border-box;
 }
 
-/* Make the Open Play page title bold. */
-.open-play-heading h1 {
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    color: #102d55;
+    background-color: #f8fbff;
+    font-family: "Quicksand", sans-serif;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.court-header {
+    width: 100%;
+    background-color: #ffffff;
+    border-bottom: 1px solid #edf2f8;
+}
+
+.header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    width: 100%;
+    max-width: 1780px;
+    min-height: 76px;
+    margin: 0 auto;
+    padding: 0 4%;
+    gap: 24px;
+}
+
+.brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 0.55rem;
+    color: #1479d2;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.45rem;
+    font-weight: 900;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.brand-icon {
+    display: block;
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+}
+
+.brand-name {
+    margin: 0;
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+.main-navigation {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    min-height: 76px;
+    gap: 38px;
+}
+
+.main-navigation .nav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 2px;
+    color: #152f52;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.main-navigation .nav-link:hover,
+.main-navigation .nav-link.active {
+    color: #1479d2;
+}
+
+.main-navigation .nav-link.active::after {
+    position: absolute;
+    right: 0;
+    bottom: 14px;
+    left: 0;
+    height: 3px;
+    border-radius: 4px;
+    background-color: #1479d2;
+    content: "";
+}
+
+.account-controls {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 12px;
+}
+
+.profile-display {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #203d63;
+    font-weight: 700;
+}
+
+.profile-avatar-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+
+.profile-name {
+    max-width: 180px;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.menu-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border: 1px solid #d6e4f6;
+    border-radius: 50%;
+    color: #7690b3;
+    background-color: #ffffff;
+    font-size: 17px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.menu-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 14px rgba(30, 83, 140, 0.12);
+}
+
+.search-area {
+    padding: 38px 20px 36px;
+    text-align: center;
+    background-color: #edf5ff;
+}
+
+.search-area h1 {
+    margin: 0 0 6px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(1.8rem, 3vw, 2.35rem);
+    font-weight: 900;
+}
+
+.search-area p {
+    margin: 0 0 20px;
+    color: #71839d;
+    font-size: 0.98rem;
+}
+
+.court-search {
+    display: flex;
+    align-items: center;
+    width: min(100%, 570px);
+    min-height: 58px;
+    margin: 0 auto;
+    padding: 6px 7px 6px 18px;
+    gap: 12px;
+    border: 1px solid #cbdcf4;
+    border-radius: 50px;
+    background-color: #ffffff;
+    box-shadow: 0 2px 2px rgba(19, 83, 153, 0.06);
+}
+
+.search-location-icon {
+    color: #8a9bb2;
+    font-size: 17px;
+}
+
+.court-search input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    color: #18365c;
+    background-color: transparent;
+    font-family: "Quicksand", sans-serif;
+    font-size: 1rem;
+}
+
+.court-search input::placeholder {
+    color: #98a4b5;
+}
+
+.search-button {
+    display: inline-flex;
+    flex: 0 0 44px;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    color: #ffffff;
+    background-color: #1479d2;
+    font-size: 17px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.search-button:hover {
+    transform: scale(1.04);
+    box-shadow: 0 5px 14px rgba(20, 121, 210, 0.25);
+}
+
+.court-listing-section {
+    max-width: 1780px;
+    margin: 0 auto;
+    padding: 32px 2.2% 68px;
+}
+
+.listing-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    margin: 0 0 20px;
+    gap: 20px;
+}
+
+.listing-heading h2 {
+    margin: 0 0 4px;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.65rem;
+    font-weight: 900;
+}
+
+.listing-heading p {
+    margin: 0;
+    color: #73839b;
+    font-size: 0.95rem;
+}
+
+.listing-heading .listing-eyebrow {
+    margin-bottom: 7px;
+    color: #1479d2;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+}
+
+.results-label {
+    color: #1479d2;
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.results-label i {
+    margin-right: 5px;
+}
+
+.court-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 24px;
+    row-gap: 28px;
+}
+
+.court-card {
+    min-width: 0;
+    padding: 8px;
+    overflow: hidden;
+    border: 1px solid #e3ecf8;
+    border-radius: 18px;
+    background-color: #ffffff;
+    box-shadow: 0 4px 14px rgba(16, 45, 85, 0.06);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.court-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 22px rgba(16, 45, 85, 0.12);
+}
+
+.court-image-wrap {
+    position: relative;
+    height: clamp(155px, 12vw, 205px);
+    margin: 0;
+    overflow: hidden;
+    border-radius: 13px;
+    background-color: #e1eaf5;
+}
+
+.court-image-wrap img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.price-badge {
+    position: absolute;
+    bottom: 14px;
+    left: 14px;
+    display: flex;
+    flex-direction: column;
+    min-width: 78px;
+    padding: 7px 10px 8px;
+    border-radius: 9px;
+    color: #ffffff;
+    background-color: #1479d2;
+    line-height: 1.1;
+}
+
+.price-badge small {
+    margin-bottom: 4px;
+    font-size: 0.72rem;
+}
+
+.price-badge strong {
+    font-family: "Nunito", sans-serif;
+    font-size: 1.2rem;
+    font-weight: 900;
+}
+
+.court-details {
+    padding: 12px 8px 8px;
+}
+
+.court-details h3 {
+    margin: 0 0 4px;
+    overflow: hidden;
+    color: #102d55;
+    font-family: "Nunito", sans-serif;
+    font-size: clamp(1.05rem, 1.35vw, 1.28rem);
+    font-weight: 900;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.court-location {
+    margin: 0 0 6px;
+    color: #29466d;
+    font-size: 0.91rem;
+    line-height: 1.45;
+}
+
+.availability-label {
+    margin: 0;
+    color: #1479d2;
+    font-size: 0.9rem;
+}
+
+.availability-label i {
+    margin-right: 4px;
+}
+
+.no-results {
+    grid-column: 1 / -1;
+    padding: 50px 20px;
+    border: 1px dashed #c9d8eb;
+    border-radius: 16px;
+    text-align: center;
+    background-color: #ffffff;
+}
+
+.no-results h3 {
+    margin: 0 0 8px;
+    font-family: "Nunito", sans-serif;
+    font-weight: 900;
+}
+
+.no-results p {
+    margin: 0;
+    color: #71839d;
+}
+
+.open-play-section {
+    padding: 64px 4% 72px;
+    background-color: #f5f9ff;
+}
+
+.open-play-heading {
+    max-width: 1450px;
+    margin: 0 auto 34px;
+    color: #102d55;
+    text-align: center;
+}
+
+.open-play-heading .eyebrow {
+    margin: 0 0 8px;
+    color: #1479d2;
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+}
+
+.open-play-heading h2 {
     margin: 0 0 8px;
     color: #102d55;
     font-family: "Nunito", sans-serif;
@@ -12,91 +412,212 @@
     font-weight: 900;
 }
 
-/* Make each card title larger than its schedule text. */
-.open-play-card h2 {
+.open-play-heading > p:last-child {
+    margin: 0;
+    color: #71839d;
+    font-size: 1.05rem;
+}
+
+.open-play-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 1450px;
+    margin: 0 auto;
+    gap: 30px;
+}
+
+.open-play-card {
+    overflow: hidden;
+    border: 1px solid #dce7f3;
+    border-radius: 18px;
+    color: #102d55;
+    background-color: #ffffff;
+    box-shadow: 0 4px 14px rgba(16, 45, 85, 0.06);
+}
+
+.open-play-image {
+    width: 100%;
+    height: 195px;
+    overflow: hidden;
+    background-color: #e1eaf5;
+}
+
+.open-play-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.open-play-card-content {
+    min-height: 350px;
+    padding: 28px 26px;
+    text-align: center;
+}
+
+.open-play-card h3 {
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 58px;
     margin: 0 0 14px;
-    overflow: hidden;
     color: #102d55;
     font-family: "Nunito", sans-serif;
-    font-size: clamp(1.5rem, 2vw, 1.8rem);
+    font-size: 1.65rem;
     font-weight: 900;
     line-height: 1.2;
-    text-overflow: ellipsis;
 }
 
-/* Add space between the schedule and price. */
-.open-play-card .session-details {
-    gap: 14px;
+.session-level {
+    margin: 0;
+    color: #647b99;
+    font-size: 1.1rem;
 }
 
-/* Use Quicksand for the price to distinguish it from the schedule. */
-.open-play-card .session-details strong:last-child {
-    color: #1479d2;
-    font-family: "Quicksand", sans-serif;
-    font-size: 1.25rem;
-    font-weight: 700;
-}
-
-/* Lay out the open-play date and time selectors. */
-.open-play-booking-form {
-    display: grid;
-    margin-top: 18px;
-    gap: 12px;
-    text-align: left;
-}
-
-.open-play-booking-form label {
+.session-details {
     display: flex;
     flex-direction: column;
-    color: #29466d;
-    font-size: 0.9rem;
-    font-weight: 700;
-    gap: 6px;
+    margin: 34px 0 24px;
+    color: #0c2b54;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.65rem;
+    font-weight: 900;
+    line-height: 1.25;
 }
 
-.open-play-booking-form input,
-.open-play-booking-form select {
+.join-game-button {
+    display: inline-block;
     width: 100%;
-    min-height: 44px;
-    padding: 8px 11px;
-    border: 1px solid #cbdcf4;
-    border-radius: 10px;
-    color: #18365c;
-    background-color: #ffffff;
-    font: inherit;
+    padding: 14px 20px;
+    border: 0;
+    border-radius: 40px;
+    color: #ffffff;
+    background-color: #1478d4;
+    font-family: "Nunito", sans-serif;
+    font-size: 1.1rem;
+    font-weight: 900;
+    text-decoration: none;
+    text-transform: uppercase;
 }
 
-.open-play-booking-form input:focus,
-.open-play-booking-form select:focus {
-    border-color: #1479d2;
-    outline: 3px solid rgba(20, 121, 210, 0.15);
+.join-game-button:hover {
+    color: #ffffff;
+    background-color: #0c2b54;
 }
 
-/* Keep the existing card hover lift. */
-.open-play-card {
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
-}
-
-.open-play-card:hover {
-    transform: translateY(-8px);
-    box-shadow: 0 14px 28px rgba(16, 45, 85, 0.16);
-}
-
-/* Style the message shown when a search has no matches. */
-.open-play-no-results {
-    max-width: 1450px;
-    margin: 28px auto 0;
-    color: #647b99;
+.court-footer {
+    padding: 20px 4%;
+    border-top: 1px solid #e7eef7;
+    color: #7c8da6;
     text-align: center;
-    font-size: 1rem;
+    font-size: 0.85rem;
+}
+
+.court-footer p {
+    margin: 0;
+}
+
+@media (max-width: 1200px) {
+    .court-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .open-play-grid {
+        gap: 22px;
+    }
+}
+
+@media (max-width: 850px) {
+    .header-inner {
+        display: flex;
+        flex-wrap: wrap;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        gap: 14px;
+    }
+
+    .brand-mark {
+        margin-right: auto;
+    }
+
+    .main-navigation {
+        order: 3;
+        justify-content: center;
+        width: 100%;
+        min-height: 42px;
+        gap: 32px;
+    }
+
+    .main-navigation .nav-link.active::after {
+        bottom: 0;
+    }
+
+    .court-grid,
+    .open-play-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px 20px;
+    }
 }
 
 @media (max-width: 575px) {
-    .open-play-card:hover {
-        transform: translateY(-4px);
+    .header-inner {
+        padding-right: 5%;
+        padding-left: 5%;
+    }
+
+    .brand-mark {
+        font-size: 1.15rem;
+    }
+
+    .brand-icon {
+        width: 38px;
+        height: 38px;
+    }
+
+    .profile-name {
+        max-width: 112px;
+        font-size: 0.83rem;
+    }
+
+    .profile-icon,
+    .menu-button {
+        width: 38px;
+        height: 38px;
+    }
+
+    .search-area {
+        padding: 30px 16px;
+    }
+
+    .court-listing-section {
+        padding: 28px 5% 50px;
+    }
+
+    .listing-heading {
+        align-items: start;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .court-grid,
+    .open-play-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+
+    .court-image-wrap {
+        height: 215px;
+    }
+
+    .court-details h3 {
+        font-size: 1.2rem;
+    }
+
+    .open-play-section {
+        padding: 50px 5%;
+    }
+
+    .open-play-card-content {
+        min-height: 330px;
     }
 }
