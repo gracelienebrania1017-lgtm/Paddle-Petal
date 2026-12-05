@@ -7,15 +7,12 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
 
-    <!-- Bootstrap 5.2.3 link 1: load the Bootstrap stylesheet. -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
 
     <link rel="stylesheet" href="signup.css">
 </head>
 <body>
-    <!-- Bootstrap links 8 and 75: container and full-height sizing. -->
     <main id="signup-page" class="container-fluid min-vh-100">
-        <!-- Bootstrap links 9 and 10: center the form in a responsive grid. -->
         <section id="signup-layout" class="row justify-content-center">
             <section id="signup-panel" class="col-12">
                 <header id="signup-topbar">
@@ -33,11 +30,8 @@
                     <form id="signup-form" action="signup.php" method="POST">
                         <input type="hidden" name="accountrole" value="player">
 
-                        <!-- Bootstrap links 9 and 11: grid and spacing for the form fields. -->
                         <section class="row g-3">
-                            <!-- Bootstrap links 9 and 10: two responsive name columns. -->
                             <section class="col-md-6">
-                                <!-- Bootstrap links 20 and 21: label and text input. -->
                                 <label class="form-label" for="firstname">First name</label>
                                 <input class="form-control" id="firstname" name="firstname" type="text" autocomplete="given-name" placeholder="First name" required>
                             </section>
@@ -48,7 +42,6 @@
                             </section>
 
                             <section class="col-md-6">
-                                <!-- Bootstrap links 20 and 22: labeled select control. -->
                                 <label class="form-label" for="skilllevel">Pickleball skill level</label>
                                 <select class="form-select" id="skilllevel" name="skilllevel" required>
                                     <option value="" selected disabled>Select level</option>
@@ -89,7 +82,6 @@
                             </section>
 
                             <section class="col-12">
-                                <!-- Bootstrap links 33 and 75: primary full-width submit button. -->
                                 <button id="signup-submit" class="btn btn-primary w-100" type="submit">
                                     Create player account →
                                 </button>
