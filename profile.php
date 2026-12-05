@@ -1,354 +1,185 @@
 <?php
-// Starts the session and limits this page to player accounts.
-session_start();
-
-if (
-    !isset($_SESSION["accountrole"]) ||
-    strtolower($_SESSION["accountrole"]) !== "player"
-) {
-    header("Location: login.html");
-    exit;
-}
-
-date_default_timezone_set("Asia/Manila");
-
-/* Escapes text for direct SQL string queries. */
-function profileSqlText($value)
-{
-    $value = str_replace("\0", "", (string)$value);
-    return "N'" . str_replace("'", "''", $value) . "'";
-}
-
-$playerEmail = trim($_SESSION["playeremail"] ?? "");
-$firstname = trim($_SESSION["firstname"] ?? "");
-$lastname = trim($_SESSION["lastname"] ?? "");
-$skilllevel = trim($_SESSION["skilllevel"] ?? "beginner");
-$dateofbirth = trim($_SESSION["dateofbirth"] ?? "");
-$contactnumber = trim($_SESSION["contactnumber"] ?? "");
-$city = trim($_SESSION["city"] ?? "");
-$profilepicture = trim($_SESSION["profilepicture"] ?? "");
-$preferredsport = trim($_SESSION["preferredsport"] ?? "Pickleball");
-
-$profileMessage = "";
-$profileError = false;
-$profileFound = false;
-
 $serverName = "BRANIA\\SQLEXPRESS";
 $connectionOptions = [
     "Database" => "PADDLE PETAL",
-    "Uid" => "",
+    "UID" => "",
     "PWD" => ""
 ];
 
 $conn = sqlsrv_connect($serverName, $connectionOptions);
-
-if ($conn === false) {
-    die("The profile could not be loaded. Check the database connection.");
+if ($conn == false) {
+    die(print_r(sqlsrv_errors(), true));
 }
 
-// Loads the signed-in player's saved profile.
-$profileSQL = "SELECT firstname,
-                      lastname,
-                      skilllevel,
-                      CONVERT(VARCHAR(10), dateofbirth, 23) AS dateofbirth,
-                      contactnumber,
-                      playeremail,
-                      city,
-                      profilepicture,
-                      preferredsport
-               FROM dbo.Users
-               WHERE LOWER(LTRIM(RTRIM(playeremail))) =
-                     LOWER(LTRIM(RTRIM(" . profileSqlText($playerEmail) . ")))";
-
-$profileResult = sqlsrv_query($conn, $profileSQL);
-
-if ($profileResult === false) {
-    die("The saved player profile could not be read.");
+$loginemail = "";
+$loginpassword = "";
+if ($_POST) {
+    $loginemail    = $_POST['loginemail'];
+    $loginpassword = $_POST['loginpassword'];
 }
 
-$profile = sqlsrv_fetch_array($profileResult, SQLSRV_FETCH_ASSOC);
+$hidden = '<input type="hidden" name="loginemail" value="' . $loginemail . '">
+           <input type="hidden" name="loginpassword" value="' . $loginpassword . '">';
 
-if (is_array($profile)) {
-    $profileFound = true;
-    $firstname = (string)$profile["firstname"];
-    $lastname = (string)$profile["lastname"];
-    $skilllevel = (string)$profile["skilllevel"];
-    $dateofbirth = (string)($profile["dateofbirth"] ?? "");
-    $contactnumber = (string)($profile["contactnumber"] ?? "");
-    $city = (string)$profile["city"];
-    $profilepicture = (string)($profile["profilepicture"] ?? "");
-    $preferredsport = trim((string)$profile["preferredsport"]);
+$sqlLogin = "SELECT * FROM dbo.Users WHERE playeremail = '$loginemail' AND playerpassword = '$loginpassword'";
+$ansLogin = sqlsrv_query($conn, $sqlLogin);
+$user = sqlsrv_fetch_array($ansLogin);
 
-    if ($preferredsport === "") {
-        $preferredsport = "Pickleball";
+$found = 0;
+if ($user != null) {
+    if (strtolower($user['accountrole']) == "player") {
+        $found = 1;
     }
 }
+if ($found == 0) {
+    header("Location: login.html");
+    exit;
+}
 
-// Saves profile fields and preserves the existing picture unless a new one is uploaded.
-if (isset($_POST["saveprofile"])) {
-    $firstname = trim($_POST["firstname"] ?? "");
-    $lastname = trim($_POST["lastname"] ?? "");
-    $skilllevel = trim($_POST["skilllevel"] ?? "");
-    $dateofbirth = trim($_POST["dateofbirth"] ?? "");
-    $contactnumber = trim($_POST["contactnumber"] ?? "");
-    $city = trim($_POST["city"] ?? "");
-    $preferredsport = "Pickleball";
+$profileMessage = "";
+$profileError = 0;
 
-    $allowedSkillLevels = ["beginner", "intermediate", "advanced"];
-    $uploadMessage = "";
+if ($_FILES) {
+    $firstname     = $_POST['firstname'];
+    $lastname      = $_POST['lastname'];
+    $skilllevel    = $_POST['skilllevel'];
+    $dateofbirth   = $_POST['dateofbirth'];
+    $contactnumber = $_POST['contactnumber'];
+    $city          = $_POST['city'];
+
+    $allowedSkillLevels = array('beginner', 'intermediate', 'advanced');
+
     $newPicturePath = "";
+    $uploadMessage = "";
+    if ($_FILES['avatar']['name'] != "") {
+        $destination = "images/avatars/";
 
-    if ($firstname === "" || $lastname === "") {
-        $profileMessage = "Enter your first and last name.";
-        $profileError = true;
-    } elseif (!in_array(strtolower($skilllevel), $allowedSkillLevels, true)) {
-        $profileMessage = "Choose a valid skill level.";
-        $profileError = true;
-    } elseif ($city === "") {
-        $profileMessage = "Enter your city.";
-        $profileError = true;
-    } else {
-        if (isset($_FILES["avatar"]) && $_FILES["avatar"]["name"] !== "") {
-            $avatarFolder = __DIR__ . DIRECTORY_SEPARATOR . "images" . DIRECTORY_SEPARATOR . "avatars";
-            $avatarWebFolder = "images/avatars/";
+        $filename = $loginemail . "_" . basename($_FILES['avatar']['name']);
 
-            if (!is_dir($avatarFolder) && !mkdir($avatarFolder, 0777, true)) {
-                $uploadMessage = "The avatars folder could not be created.";
-            }
+        $targetfilepath = $destination . $filename;
 
-            if ($uploadMessage === "") {
-                $originalFilename = basename($_FILES["avatar"]["name"]);
-                $extension = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION));
-                $allowedExtensions = ["jpg", "jpeg", "png", "gif"];
+        $allowfile = array('jpeg', 'png', 'jpg', 'gif');
 
-                if (!in_array($extension, $allowedExtensions, true)) {
-                    $uploadMessage = "Choose a JPG, JPEG, PNG, or GIF image.";
-                } else {
-                    $safeEmail = preg_replace("/[^A-Za-z0-9_-]/", "_", $playerEmail);
-                    $savedFilename = $safeEmail . "_" . time() . "." . $extension;
-                    $targetPath = $avatarFolder . DIRECTORY_SEPARATOR . $savedFilename;
+        $filetype = pathinfo($targetfilepath, PATHINFO_EXTENSION);
 
-                    if (move_uploaded_file($_FILES["avatar"]["tmp_name"], $targetPath)) {
-                        $newPicturePath = $avatarWebFolder . $savedFilename;
-                        $profilepicture = $newPicturePath;
-                    } else {
-                        $uploadMessage = "The image could not be saved. Check the project folder permissions.";
-                    }
-                }
-            }
-        }
-
-        if ($uploadMessage !== "") {
-            $profileMessage = $uploadMessage;
-            $profileError = true;
-        } else {
-            $dateSQLValue = $dateofbirth === ""
-                ? "NULL"
-                : profileSqlText($dateofbirth);
-
-            $pictureSQLValue = $newPicturePath === ""
-                ? "profilepicture"
-                : profileSqlText($newPicturePath);
-
-            $updateSQL = "UPDATE dbo.Users
-                          SET firstname = " . profileSqlText($firstname) . ",
-                              lastname = " . profileSqlText($lastname) . ",
-                              skilllevel = " . profileSqlText($skilllevel) . ",
-                              dateofbirth = " . $dateSQLValue . ",
-                              contactnumber = " . profileSqlText($contactnumber) . ",
-                              city = " . profileSqlText($city) . ",
-                              preferredsport = " . profileSqlText($preferredsport) . ",
-                              profilepicture = " . $pictureSQLValue . "
-                          WHERE LOWER(LTRIM(RTRIM(playeremail))) =
-                                LOWER(LTRIM(RTRIM(" . profileSqlText($playerEmail) . ")))";
-
-            $updateResult = sqlsrv_query($conn, $updateSQL);
-
-            if ($updateResult === false) {
-                $profileMessage = "Your profile could not be saved.";
-                $profileError = true;
+        if (in_array(strtolower($filetype), $allowfile)) {
+            $finalfolder = move_uploaded_file($_FILES['avatar']['tmp_name'], $targetfilepath);
+            if ($finalfolder) {
+                $newPicturePath = $targetfilepath;
             } else {
-                $_SESSION["firstname"] = $firstname;
-                $_SESSION["lastname"] = $lastname;
-                $_SESSION["skilllevel"] = $skilllevel;
-                $_SESSION["dateofbirth"] = $dateofbirth;
-                $_SESSION["contactnumber"] = $contactnumber;
-                $_SESSION["city"] = $city;
-                $_SESSION["profilepicture"] = $profilepicture;
-                $_SESSION["preferredsport"] = $preferredsport;
-
-                $profileMessage = "Your profile has been saved.";
-                $profileError = false;
-                $profileFound = true;
+                $uploadMessage = "The image could not be saved. Check that the images/avatars folder exists.";
             }
+        } else {
+            $uploadMessage = "Choose a JPG, JPEG, PNG, or GIF image.";
+        }
+    }
+
+    if ($firstname == "" || $lastname == "") {
+        $profileMessage = "Enter your first and last name.";
+        $profileError = 1;
+    } else if (in_array(strtolower($skilllevel), $allowedSkillLevels) == false) {
+        $profileMessage = "Choose a valid skill level.";
+        $profileError = 1;
+    } else if ($city == "") {
+        $profileMessage = "Enter your city.";
+        $profileError = 1;
+    } else if ($uploadMessage != "") {
+        $profileMessage = $uploadMessage;
+        $profileError = 1;
+    } else {
+        if ($dateofbirth == "") {
+            $birthvalue = "NULL";
+        } else {
+            $birthvalue = "'$dateofbirth'";
+        }
+
+        if ($newPicturePath == "") {
+            $picturevalue = "profilepicture";
+        } else {
+            $picturevalue = "'$newPicturePath'";
+        }
+
+        $sql = "UPDATE dbo.Users
+                SET firstname = '$firstname', lastname = '$lastname', skilllevel = '$skilllevel',
+                    dateofbirth = $birthvalue, contactnumber = '$contactnumber', city = '$city',
+                    preferredsport = 'Pickleball', profilepicture = $picturevalue
+                WHERE playeremail = '$loginemail'";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $profileMessage = "Your profile has been saved.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
         }
     }
 }
 
-/* Loads the player's court bookings, including receipt details. */
-$courtBookings = [];
+$sqlProfile = "SELECT *, CONVERT(VARCHAR(10), dateofbirth, 23) AS birthtext FROM dbo.Users WHERE playeremail = '$loginemail'";
+$ansProfile = sqlsrv_query($conn, $sqlProfile);
+$profile = sqlsrv_fetch_array($ansProfile);
 
-$courtBookingsSQL = "SELECT
-                         CourtBookingID AS BookingID,
-                         CourtName AS PlaceName,
-                         City AS Location,
-                         CONVERT(VARCHAR(10), BookingDate, 23) AS PlayDate,
-                         CONVERT(VARCHAR(5), StartTime, 108) AS PlayTime,
-                         HourlyRate AS Price,
-                         BookingStatus,
-                         CONVERT(VARCHAR(23), CreatedAt, 121) AS CreatedAtText
-                     FROM dbo.CourtBookings
-                     WHERE LOWER(LTRIM(RTRIM(PlayerEmail))) =
-                           LOWER(LTRIM(RTRIM(" . profileSqlText($playerEmail) . ")))
-                     ORDER BY BookingDate DESC, StartTime DESC";
-
-$courtBookingResult = sqlsrv_query($conn, $courtBookingsSQL);
-
-if ($courtBookingResult === false) {
-    die("Court booking history could not be loaded.");
+$firstname      = $profile['firstname'];
+$lastname       = $profile['lastname'];
+$skilllevel     = strtolower($profile['skilllevel']);
+$dateofbirth    = $profile['birthtext'];
+$contactnumber  = $profile['contactnumber'];
+$city           = $profile['city'];
+$profilepicture = $profile['profilepicture'];
+$preferredsport = $profile['preferredsport'];
+if ($preferredsport == null || $preferredsport == "") {
+    $preferredsport = "Pickleball";
 }
 
-while ($booking = sqlsrv_fetch_array($courtBookingResult, SQLSRV_FETCH_ASSOC)) {
-    $booking["SlotsReserved"] = 1;
-    $booking["BookingIDsText"] = "#" . (int)$booking["BookingID"];
-    $booking["BookingType"] = "Court booking";
-    $courtBookings[] = $booking;
-}
+$sqlToday = "SELECT CONVERT(VARCHAR(10), GETDATE(), 23) AS TODAY, CONVERT(VARCHAR(5), GETDATE(), 108) AS NOWTIME";
+$ansToday = sqlsrv_query($conn, $sqlToday);
+$TodayArray = sqlsrv_fetch_array($ansToday);
+$today = $TodayArray['TODAY'];
+$nowtime = $TodayArray['NOWTIME'];
 
-/* Loads open-play bookings and joins their session details. */
-$openPlayBookingRows = [];
+$sql1 = "SELECT *,
+                CONVERT(VARCHAR(10), BookingDate, 23) AS PlayDate,
+                CONVERT(VARCHAR(5), StartTime, 108) AS PlayTime,
+                CONVERT(VARCHAR(19), CreatedAt, 120) AS CreatedAtText
+         FROM dbo.CourtBookings
+         WHERE PlayerEmail = '$loginemail' AND BookingStatus = 'Confirmed'
+           AND (BookingDate > '$today' OR (BookingDate = '$today' AND StartTime >= '$nowtime'))
+         ORDER BY BookingDate, StartTime";
+$result1 = sqlsrv_query($conn, $sql1);
 
-$openPlayBookingsSQL = "SELECT
-                            b.OpenPlayBookingID AS BookingID,
-                            b.SessionID,
-                            b.PlaceName,
-                            COALESCE(s.CourtName + ', ' + s.City, '') AS Location,
-                            CONVERT(VARCHAR(10), b.BookingDate, 23) AS PlayDate,
-                            CONVERT(VARCHAR(5), b.StartTime, 108) AS PlayTime,
-                            b.Fee AS Price,
-                            b.BookingStatus,
-                            CONVERT(VARCHAR(23), b.CreatedAt, 121) AS CreatedAtText
-                        FROM dbo.OpenPlayBookings AS b
-                        LEFT JOIN dbo.HostOpenPlaySessions AS s
-                            ON s.SessionID = b.SessionID
-                        WHERE LOWER(LTRIM(RTRIM(b.PlayerEmail))) =
-                              LOWER(LTRIM(RTRIM(" . profileSqlText($playerEmail) . ")))
-                        ORDER BY b.BookingDate DESC, b.StartTime DESC";
+$sql2 = "SELECT SessionID, PlaceName,
+                CONVERT(VARCHAR(10), BookingDate, 23) AS PlayDate,
+                CONVERT(VARCHAR(5), StartTime, 108) AS PlayTime,
+                Fee, BookingStatus,
+                COUNT(OpenPlayBookingID) AS SlotsReserved,
+                CONVERT(VARCHAR(19), MIN(CreatedAt), 120) AS CreatedAtText
+         FROM dbo.OpenPlayBookings
+         WHERE PlayerEmail = '$loginemail' AND BookingStatus = 'Confirmed'
+           AND (BookingDate > '$today' OR (BookingDate = '$today' AND StartTime >= '$nowtime'))
+         GROUP BY SessionID, PlaceName, BookingDate, StartTime, Fee, BookingStatus
+         ORDER BY BookingDate, StartTime";
+$result2 = sqlsrv_query($conn, $sql2);
 
-$openPlayBookingResult = sqlsrv_query($conn, $openPlayBookingsSQL);
+$sql3 = "SELECT *,
+                CONVERT(VARCHAR(10), BookingDate, 23) AS PlayDate,
+                CONVERT(VARCHAR(5), StartTime, 108) AS PlayTime,
+                CONVERT(VARCHAR(19), CreatedAt, 120) AS CreatedAtText
+         FROM dbo.CourtBookings
+         WHERE PlayerEmail = '$loginemail'
+           AND (BookingStatus = 'Cancelled' OR BookingDate < '$today' OR (BookingDate = '$today' AND StartTime < '$nowtime'))
+         ORDER BY BookingDate DESC, StartTime DESC";
+$result3 = sqlsrv_query($conn, $sql3);
 
-if ($openPlayBookingResult === false) {
-    die("Open-play booking history could not be loaded.");
-}
-
-while ($booking = sqlsrv_fetch_array($openPlayBookingResult, SQLSRV_FETCH_ASSOC)) {
-    $openPlayBookingRows[] = $booking;
-}
-
-// Groups per-slot rows into one open-play reservation card.
-$openPlayBookings = [];
-
-foreach ($openPlayBookingRows as $booking) {
-    $groupValues = [
-        $booking["SessionID"],
-        $booking["PlaceName"],
-        $booking["Location"],
-        $booking["PlayDate"],
-        $booking["PlayTime"],
-        $booking["Price"],
-        $booking["BookingStatus"]
-    ];
-
-    $groupKey = md5(serialize($groupValues));
-
-    if (!isset($openPlayBookings[$groupKey])) {
-        $booking["SlotsReserved"] = 0;
-        $booking["BookingIDs"] = [];
-        $booking["ReceiptTimes"] = [];
-        $booking["BookingType"] = "Open play";
-        $openPlayBookings[$groupKey] = $booking;
-    }
-
-    $openPlayBookings[$groupKey]["SlotsReserved"]++;
-    $openPlayBookings[$groupKey]["BookingIDs"][] = (int)$booking["BookingID"];
-    $openPlayBookings[$groupKey]["ReceiptTimes"][] = $booking["CreatedAtText"];
-}
-
-$openPlayBookings = array_values($openPlayBookings);
-
-foreach ($openPlayBookings as &$booking) {
-    $receiptIDs = [];
-
-    foreach ($booking["BookingIDs"] as $bookingID) {
-        $receiptIDs[] = "#" . (int)$bookingID;
-    }
-
-    $booking["BookingIDsText"] = implode(", ", $receiptIDs);
-    $booking["CreatedAtText"] = implode(
-        "; ",
-        array_unique($booking["ReceiptTimes"])
-    );
-}
-unset($booking);
-
-// Splits active upcoming bookings from past or cancelled activity.
-$upcomingCourtBookings = [];
-$upcomingOpenPlayBookings = [];
-$playHistory = [];
-$today = date("Y-m-d");
-$currentTime = date("H:i");
-
-foreach ($courtBookings as $booking) {
-    $status = strtolower(trim((string)$booking["BookingStatus"]));
-
-    if ($status === "cancelled") {
-        $booking["BookingType"] = "Cancelled court booking";
-        $playHistory[] = $booking;
-    } elseif (
-        $booking["PlayDate"] > $today ||
-        ($booking["PlayDate"] === $today && $booking["PlayTime"] >= $currentTime)
-    ) {
-        $upcomingCourtBookings[] = $booking;
-    } else {
-        $playHistory[] = $booking;
-    }
-}
-
-foreach ($openPlayBookings as $booking) {
-    $status = strtolower(trim((string)$booking["BookingStatus"]));
-
-    if ($status === "cancelled") {
-        $booking["BookingType"] = "Cancelled open-play session";
-        $playHistory[] = $booking;
-    } elseif (
-        $booking["PlayDate"] > $today ||
-        ($booking["PlayDate"] === $today && $booking["PlayTime"] >= $currentTime)
-    ) {
-        $upcomingOpenPlayBookings[] = $booking;
-    } else {
-        $playHistory[] = $booking;
-    }
-}
-
-$soonestFirst = function($first, $second) {
-    return strcmp(
-        $first["PlayDate"] . " " . $first["PlayTime"],
-        $second["PlayDate"] . " " . $second["PlayTime"]
-    );
-};
-
-$newestFirst = function($first, $second) {
-    return strcmp(
-        $second["PlayDate"] . " " . $second["PlayTime"],
-        $first["PlayDate"] . " " . $first["PlayTime"]
-    );
-};
-
-usort($upcomingCourtBookings, $soonestFirst);
-usort($upcomingOpenPlayBookings, $soonestFirst);
-usort($playHistory, $newestFirst);
-
-sqlsrv_close($conn);
+$sql4 = "SELECT SessionID, PlaceName,
+                CONVERT(VARCHAR(10), BookingDate, 23) AS PlayDate,
+                CONVERT(VARCHAR(5), StartTime, 108) AS PlayTime,
+                Fee, BookingStatus,
+                COUNT(OpenPlayBookingID) AS SlotsReserved,
+                CONVERT(VARCHAR(19), MIN(CreatedAt), 120) AS CreatedAtText
+         FROM dbo.OpenPlayBookings
+         WHERE PlayerEmail = '$loginemail'
+           AND (BookingStatus = 'Cancelled' OR BookingDate < '$today' OR (BookingDate = '$today' AND StartTime < '$nowtime'))
+         GROUP BY SessionID, PlaceName, BookingDate, StartTime, Fee, BookingStatus
+         ORDER BY BookingDate DESC, StartTime DESC";
+$result4 = sqlsrv_query($conn, $sql4);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -362,39 +193,42 @@ sqlsrv_close($conn);
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+    <link rel="stylesheet" href="forms.css">
     <link rel="stylesheet" href="profile.css">
 </head>
 <body>
     <header class="profile-page-header">
-        <a class="profile-brand" href="court.php">
-            <img src="images/logo.png" alt="Paddle Petal logo">
-            <strong>Paddle Petal</strong>
-        </a>
+        <form class="link-form" action="court.php" method="POST">
+            <?php echo $hidden; ?>
+            <input type="hidden" name="searchcourts" value="">
+            <button class="profile-brand link-button" type="submit">
+                <img src="images/logo.png" alt="Paddle Petal logo">
+                <strong>Paddle Petal</strong>
+            </button>
+        </form>
 
-        <a class="back-to-courts" href="court.php">
-            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-            Back to courts
-        </a>
+        <form class="link-form" action="court.php" method="POST">
+            <?php echo $hidden; ?>
+            <input type="hidden" name="searchcourts" value="">
+            <button class="back-to-courts link-button" type="submit">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                Back to courts
+            </button>
+        </form>
     </header>
 
     <main class="profile-page">
-        <?php if ($profileMessage !== "") { ?>
-            <section class="alert <?php echo $profileError ? "alert-danger" : "alert-success"; ?>" role="<?php echo $profileError ? "alert" : "status"; ?>">
-                <?php echo htmlspecialchars($profileMessage, ENT_QUOTES, "UTF-8"); ?>
-            </section>
-        <?php } ?>
-
-        <?php if (!$profileFound && $profileMessage === "") { ?>
-            <section class="alert alert-info" role="status">
-                Your account is signed in, but no matching player profile was found in the Users table.
-            </section>
+        <?php if ($profileMessage != "") { ?>
+            <?php if ($profileError == 1) { ?>
+                <section class="alert alert-danger" role="alert"><?php echo $profileMessage; ?></section>
+            <?php } else { ?>
+                <section class="alert alert-success" role="status"><?php echo $profileMessage; ?></section>
+            <?php } ?>
         <?php } ?>
 
         <header class="profile-welcome">
             <p class="profile-eyebrow">PLAYER PROFILE</p>
-            <h1>
-                Hello, <?php echo htmlspecialchars($firstname, ENT_QUOTES, "UTF-8"); ?>!
-            </h1>
+            <h1>Hello, <?php echo $firstname; ?>!</h1>
             <p>Your pickleball profile, bookings, and play history.</p>
         </header>
 
@@ -402,16 +236,16 @@ sqlsrv_close($conn);
             <aside class="profile-sidebar">
                 <section class="profile-summary-card">
                     <figure class="profile-avatar">
-                        <?php if ($profilepicture !== "") { ?>
-                            <img src="<?php echo htmlspecialchars($profilepicture, ENT_QUOTES, "UTF-8"); ?>" alt="Your profile photo">
+                        <?php if ($profilepicture != null && $profilepicture != "") { ?>
+                            <img src="<?php echo $profilepicture; ?>" alt="Your profile photo">
                         <?php } else { ?>
                             <i class="fa-regular fa-user" aria-hidden="true"></i>
                         <?php } ?>
                     </figure>
 
                     <p class="profile-eyebrow">PADDLE PETAL PLAYER</p>
-                    <h2><?php echo htmlspecialchars(trim($firstname . " " . $lastname), ENT_QUOTES, "UTF-8"); ?></h2>
-                    <p class="profile-email"><?php echo htmlspecialchars($playerEmail, ENT_QUOTES, "UTF-8"); ?></p>
+                    <h2><?php echo $firstname . " " . $lastname; ?></h2>
+                    <p class="profile-email"><?php echo $loginemail; ?></p>
 
                     <a class="profile-edit-link" href="#edit-profile">
                         Edit profile
@@ -428,39 +262,43 @@ sqlsrv_close($conn);
                         <p>Your upcoming reserved court times.</p>
                     </header>
 
-                    <?php if (count($upcomingCourtBookings) > 0) { ?>
-                        <?php foreach ($upcomingCourtBookings as $booking) { ?>
-                            <article class="booking-card">
+                    <?php
+                    $upcomingcourts = 0;
+                    while ($BOOKING = sqlsrv_fetch_array($result1)) {
+                        $upcomingcourts = $upcomingcourts + 1;
+                        echo '<article class="booking-card">
                                 <section class="booking-card-description">
                                     <p class="booking-type">Court booking</p>
-                                    <h3><?php echo htmlspecialchars($booking["PlaceName"], ENT_QUOTES, "UTF-8"); ?></h3>
-                                    <p class="booking-location"><?php echo htmlspecialchars($booking["Location"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">Receipt ID: <?php echo htmlspecialchars($booking["BookingIDsText"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">Status: <?php echo htmlspecialchars($booking["BookingStatus"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">Created: <?php echo htmlspecialchars($booking["CreatedAtText"], ENT_QUOTES, "UTF-8"); ?></p>
+                                    <h3>' . $BOOKING['CourtName'] . '</h3>
+                                    <p class="booking-location">' . $BOOKING['City'] . '</p>
+                                    <p class="booking-location">Receipt ID: #' . $BOOKING['CourtBookingID'] . '</p>
+                                    <p class="booking-location">Status: ' . $BOOKING['BookingStatus'] . '</p>
+                                    <p class="booking-location">Created: ' . $BOOKING['CreatedAtText'] . '</p>
                                 </section>
 
                                 <section class="booking-time">
-                                    <p><?php echo htmlspecialchars($booking["PlayDate"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p><?php echo htmlspecialchars($booking["PlayTime"], ENT_QUOTES, "UTF-8"); ?></p>
+                                    <p>' . $BOOKING['PlayDate'] . '</p>
+                                    <p>' . $BOOKING['PlayTime'] . '</p>
                                 </section>
 
-                                <p class="booking-price">₱<?php echo number_format((float)$booking["Price"], 2); ?></p>
+                                <p class="booking-price">&#8369;' . $BOOKING['HourlyRate'] . '</p>
 
-                                <form class="cancel-booking-form" action="booking.php" method="POST" onsubmit="return confirm('Cancel this court booking?');">
+                                <form class="cancel-booking-form" action="booking.php" method="POST" onsubmit="return confirm(\'Cancel this court booking?\');">
+                                    ' . $hidden . '
                                     <input type="hidden" name="bookingtype" value="cancel_court">
-                                    <input type="hidden" name="courtbookingid" value="<?php echo (int)$booking["BookingID"]; ?>">
+                                    <input type="hidden" name="courtbookingid" value="' . $BOOKING['CourtBookingID'] . '">
                                     <button class="cancel-booking-button" type="submit">Cancel booking</button>
                                 </form>
-                            </article>
-                        <?php } ?>
-                    <?php } else { ?>
-                        <section class="empty-state">
-                            <strong class="empty-state-icon" aria-hidden="true"><i class="fa-regular fa-calendar"></i></strong>
-                            <h3>No upcoming court bookings</h3>
-                            <p>Your reserved court times will appear here.</p>
-                        </section>
-                    <?php } ?>
+                            </article>';
+                    }
+                    if ($upcomingcourts == 0) {
+                        echo '<section class="empty-state">
+                                <strong class="empty-state-icon" aria-hidden="true"><i class="fa-regular fa-calendar"></i></strong>
+                                <h3>No upcoming court bookings</h3>
+                                <p>Your reserved court times will appear here.</p>
+                            </section>';
+                    }
+                    ?>
                 </section>
 
                 <section class="profile-content-card" id="upcoming-open-play">
@@ -470,47 +308,73 @@ sqlsrv_close($conn);
                         <p>Open-play sessions you have joined.</p>
                     </header>
 
-                    <?php if (count($upcomingOpenPlayBookings) > 0) { ?>
-                        <?php foreach ($upcomingOpenPlayBookings as $booking) { ?>
-                            <article class="booking-card">
+                    <?php
+                    $upcomingplays = 0;
+                    while ($PLAY = sqlsrv_fetch_array($result2)) {
+                        $upcomingplays = $upcomingplays + 1;
+                        $sessionID = $PLAY['SessionID'];
+
+                        $sqlPlace = "SELECT CourtName, City FROM dbo.HostOpenPlaySessions WHERE SessionID = '$sessionID'";
+                        $ansPlace = sqlsrv_query($conn, $sqlPlace);
+                        $PLACE = sqlsrv_fetch_array($ansPlace);
+                        $location = "";
+                        if ($PLACE != null) {
+                            $location = $PLACE['CourtName'] . ", " . $PLACE['City'];
+                        }
+
+                        $sqlIDs = "SELECT OpenPlayBookingID FROM dbo.OpenPlayBookings
+                                   WHERE SessionID = '$sessionID' AND PlayerEmail = '$loginemail' AND BookingStatus = 'Confirmed'
+                                   ORDER BY OpenPlayBookingID";
+                        $ansIDs = sqlsrv_query($conn, $sqlIDs);
+                        $receiptIDs = "";
+                        while ($RECEIPT = sqlsrv_fetch_array($ansIDs)) {
+                            if ($receiptIDs == "") {
+                                $receiptIDs = "#" . $RECEIPT['OpenPlayBookingID'];
+                            } else {
+                                $receiptIDs = $receiptIDs . ", #" . $RECEIPT['OpenPlayBookingID'];
+                            }
+                        }
+
+                        $slotword = "slots";
+                        if ($PLAY['SlotsReserved'] == 1) {
+                            $slotword = "slot";
+                        }
+                        $total = $PLAY['Fee'] * $PLAY['SlotsReserved'];
+
+                        echo '<article class="booking-card">
                                 <section class="booking-card-description">
                                     <p class="booking-type">Open play</p>
-                                    <h3><?php echo htmlspecialchars($booking["PlaceName"], ENT_QUOTES, "UTF-8"); ?></h3>
-                                    <p class="booking-location"><?php echo htmlspecialchars($booking["Location"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">
-                                        <?php echo (int)$booking["SlotsReserved"]; ?>
-                                        <?php echo (int)$booking["SlotsReserved"] === 1 ? "slot" : "slots"; ?> reserved
-                                    </p>
-                                    <p class="booking-location">Receipt IDs: <?php echo htmlspecialchars($booking["BookingIDsText"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">Status: <?php echo htmlspecialchars($booking["BookingStatus"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">Created: <?php echo htmlspecialchars($booking["CreatedAtText"], ENT_QUOTES, "UTF-8"); ?></p>
+                                    <h3>' . $PLAY['PlaceName'] . '</h3>
+                                    <p class="booking-location">' . $location . '</p>
+                                    <p class="booking-location">' . $PLAY['SlotsReserved'] . ' ' . $slotword . ' reserved</p>
+                                    <p class="booking-location">Receipt IDs: ' . $receiptIDs . '</p>
+                                    <p class="booking-location">Status: ' . $PLAY['BookingStatus'] . '</p>
+                                    <p class="booking-location">Created: ' . $PLAY['CreatedAtText'] . '</p>
                                 </section>
 
                                 <section class="booking-time">
-                                    <p><?php echo htmlspecialchars($booking["PlayDate"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p><?php echo htmlspecialchars($booking["PlayTime"], ENT_QUOTES, "UTF-8"); ?></p>
+                                    <p>' . $PLAY['PlayDate'] . '</p>
+                                    <p>' . $PLAY['PlayTime'] . '</p>
                                 </section>
 
-                                <p class="booking-price">
-                                    ₱<?php echo number_format((float)$booking["Price"] * (int)$booking["SlotsReserved"], 2); ?>
-                                </p>
+                                <p class="booking-price">&#8369;' . $total . '</p>
 
-                                <?php if ((int)$booking["SessionID"] > 0) { ?>
-                                    <form class="cancel-booking-form" action="booking.php" method="POST" onsubmit="return confirm('Cancel your reservation for this open-play session?');">
-                                        <input type="hidden" name="bookingtype" value="leave_openplay">
-                                        <input type="hidden" name="session_id" value="<?php echo (int)$booking["SessionID"]; ?>">
-                                        <button class="cancel-booking-button" type="submit">Cancel reservation</button>
-                                    </form>
-                                <?php } ?>
-                            </article>
-                        <?php } ?>
-                    <?php } else { ?>
-                        <section class="empty-state">
-                            <strong class="empty-state-icon" aria-hidden="true"><i class="fa-regular fa-calendar"></i></strong>
-                            <h3>No upcoming open-play sessions</h3>
-                            <p>Sessions you join will appear here.</p>
-                        </section>
-                    <?php } ?>
+                                <form class="cancel-booking-form" action="booking.php" method="POST" onsubmit="return confirm(\'Cancel your reservation for this open-play session?\');">
+                                    ' . $hidden . '
+                                    <input type="hidden" name="bookingtype" value="leave_openplay">
+                                    <input type="hidden" name="session_id" value="' . $sessionID . '">
+                                    <button class="cancel-booking-button" type="submit">Cancel reservation</button>
+                                </form>
+                            </article>';
+                    }
+                    if ($upcomingplays == 0) {
+                        echo '<section class="empty-state">
+                                <strong class="empty-state-icon" aria-hidden="true"><i class="fa-regular fa-calendar"></i></strong>
+                                <h3>No upcoming open-play sessions</h3>
+                                <p>Sessions you join will appear here.</p>
+                            </section>';
+                    }
+                    ?>
                 </section>
 
                 <section class="profile-content-card" id="play-history">
@@ -520,44 +384,98 @@ sqlsrv_close($conn);
                         <p>Your completed and cancelled bookings, including their receipt details.</p>
                     </header>
 
-                    <?php if (count($playHistory) > 0) { ?>
-                        <?php foreach ($playHistory as $booking) { ?>
-                            <article class="booking-card">
+                    <?php
+                    $historycount = 0;
+
+                    while ($BOOKING = sqlsrv_fetch_array($result3)) {
+                        $historycount = $historycount + 1;
+                        $bookingtypetext = "Court booking";
+                        if ($BOOKING['BookingStatus'] == "Cancelled") {
+                            $bookingtypetext = "Cancelled court booking";
+                        }
+                        echo '<article class="booking-card">
                                 <section class="booking-card-description">
-                                    <p class="booking-type"><?php echo htmlspecialchars($booking["BookingType"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <h3><?php echo htmlspecialchars($booking["PlaceName"], ENT_QUOTES, "UTF-8"); ?></h3>
-                                    <p class="booking-location"><?php echo htmlspecialchars($booking["Location"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <?php if ((int)$booking["SlotsReserved"] > 1) { ?>
-                                        <p class="booking-location"><?php echo (int)$booking["SlotsReserved"]; ?> slots reserved</p>
-                                    <?php } ?>
-                                    <p class="booking-location">Receipt IDs: <?php echo htmlspecialchars($booking["BookingIDsText"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">Status: <?php echo htmlspecialchars($booking["BookingStatus"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p class="booking-location">Created: <?php echo htmlspecialchars($booking["CreatedAtText"], ENT_QUOTES, "UTF-8"); ?></p>
+                                    <p class="booking-type">' . $bookingtypetext . '</p>
+                                    <h3>' . $BOOKING['CourtName'] . '</h3>
+                                    <p class="booking-location">' . $BOOKING['City'] . '</p>
+                                    <p class="booking-location">Receipt IDs: #' . $BOOKING['CourtBookingID'] . '</p>
+                                    <p class="booking-location">Status: ' . $BOOKING['BookingStatus'] . '</p>
+                                    <p class="booking-location">Created: ' . $BOOKING['CreatedAtText'] . '</p>
                                 </section>
 
                                 <section class="booking-time">
-                                    <p><?php echo htmlspecialchars($booking["PlayDate"], ENT_QUOTES, "UTF-8"); ?></p>
-                                    <p><?php echo htmlspecialchars($booking["PlayTime"], ENT_QUOTES, "UTF-8"); ?></p>
+                                    <p>' . $BOOKING['PlayDate'] . '</p>
+                                    <p>' . $BOOKING['PlayTime'] . '</p>
                                 </section>
 
-                                <p class="booking-price">
-                                    ₱<?php
-                                    $historyTotal = (float)$booking["Price"];
-                                    if ($booking["BookingType"] === "Open play") {
-                                        $historyTotal *= (int)$booking["SlotsReserved"];
-                                    }
-                                    echo number_format($historyTotal, 2);
-                                    ?>
-                                </p>
-                            </article>
-                        <?php } ?>
-                    <?php } else { ?>
-                        <section class="empty-state">
-                            <strong class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></strong>
-                            <h3>No play history yet</h3>
-                            <p>Past or cancelled activity will appear here.</p>
-                        </section>
-                    <?php } ?>
+                                <p class="booking-price">&#8369;' . $BOOKING['HourlyRate'] . '</p>
+                            </article>';
+                    }
+
+                    while ($PLAY = sqlsrv_fetch_array($result4)) {
+                        $historycount = $historycount + 1;
+                        $sessionID = $PLAY['SessionID'];
+                        $status = $PLAY['BookingStatus'];
+
+                        $sqlPlace = "SELECT CourtName, City FROM dbo.HostOpenPlaySessions WHERE SessionID = '$sessionID'";
+                        $ansPlace = sqlsrv_query($conn, $sqlPlace);
+                        $PLACE = sqlsrv_fetch_array($ansPlace);
+                        $location = "";
+                        if ($PLACE != null) {
+                            $location = $PLACE['CourtName'] . ", " . $PLACE['City'];
+                        }
+
+                        $sqlIDs = "SELECT OpenPlayBookingID FROM dbo.OpenPlayBookings
+                                   WHERE SessionID = '$sessionID' AND PlayerEmail = '$loginemail' AND BookingStatus = '$status'
+                                   ORDER BY OpenPlayBookingID";
+                        $ansIDs = sqlsrv_query($conn, $sqlIDs);
+                        $receiptIDs = "";
+                        while ($RECEIPT = sqlsrv_fetch_array($ansIDs)) {
+                            if ($receiptIDs == "") {
+                                $receiptIDs = "#" . $RECEIPT['OpenPlayBookingID'];
+                            } else {
+                                $receiptIDs = $receiptIDs . ", #" . $RECEIPT['OpenPlayBookingID'];
+                            }
+                        }
+
+                        $bookingtypetext = "Open play";
+                        if ($status == "Cancelled") {
+                            $bookingtypetext = "Cancelled open-play session";
+                        }
+                        $slotsline = "";
+                        if ($PLAY['SlotsReserved'] > 1) {
+                            $slotsline = '<p class="booking-location">' . $PLAY['SlotsReserved'] . ' slots reserved</p>';
+                        }
+                        $total = $PLAY['Fee'] * $PLAY['SlotsReserved'];
+
+                        echo '<article class="booking-card">
+                                <section class="booking-card-description">
+                                    <p class="booking-type">' . $bookingtypetext . '</p>
+                                    <h3>' . $PLAY['PlaceName'] . '</h3>
+                                    <p class="booking-location">' . $location . '</p>
+                                    ' . $slotsline . '
+                                    <p class="booking-location">Receipt IDs: ' . $receiptIDs . '</p>
+                                    <p class="booking-location">Status: ' . $status . '</p>
+                                    <p class="booking-location">Created: ' . $PLAY['CreatedAtText'] . '</p>
+                                </section>
+
+                                <section class="booking-time">
+                                    <p>' . $PLAY['PlayDate'] . '</p>
+                                    <p>' . $PLAY['PlayTime'] . '</p>
+                                </section>
+
+                                <p class="booking-price">&#8369;' . $total . '</p>
+                            </article>';
+                    }
+
+                    if ($historycount == 0) {
+                        echo '<section class="empty-state">
+                                <strong class="empty-state-icon" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></strong>
+                                <h3>No play history yet</h3>
+                                <p>Past or cancelled activity will appear here.</p>
+                            </section>';
+                    }
+                    ?>
                 </section>
 
                 <section class="profile-content-card" id="edit-profile">
@@ -568,47 +486,48 @@ sqlsrv_close($conn);
                     </header>
 
                     <form class="profile-edit-form" action="profile.php#edit-profile" method="POST" enctype="multipart/form-data">
+                        <?php echo $hidden; ?>
                         <label for="firstname">
                             First name
-                            <input id="firstname" name="firstname" type="text" value="<?php echo htmlspecialchars($firstname, ENT_QUOTES, "UTF-8"); ?>" required>
+                            <input id="firstname" name="firstname" type="text" value="<?php echo $firstname; ?>" required>
                         </label>
 
                         <label for="lastname">
                             Last name
-                            <input id="lastname" name="lastname" type="text" value="<?php echo htmlspecialchars($lastname, ENT_QUOTES, "UTF-8"); ?>" required>
+                            <input id="lastname" name="lastname" type="text" value="<?php echo $lastname; ?>" required>
                         </label>
 
                         <label for="playeremail">
                             Email
-                            <input id="playeremail" type="email" value="<?php echo htmlspecialchars($playerEmail, ENT_QUOTES, "UTF-8"); ?>" readonly>
+                            <input id="playeremail" type="email" value="<?php echo $loginemail; ?>" readonly>
                         </label>
 
                         <label for="contactnumber">
                             Contact number
-                            <input id="contactnumber" name="contactnumber" type="tel" value="<?php echo htmlspecialchars($contactnumber, ENT_QUOTES, "UTF-8"); ?>">
+                            <input id="contactnumber" name="contactnumber" type="tel" value="<?php echo $contactnumber; ?>">
                         </label>
 
                         <label for="dateofbirth">
                             Date of birth
-                            <input id="dateofbirth" name="dateofbirth" type="date" value="<?php echo htmlspecialchars($dateofbirth, ENT_QUOTES, "UTF-8"); ?>">
+                            <input id="dateofbirth" name="dateofbirth" type="date" value="<?php echo $dateofbirth; ?>">
                         </label>
 
                         <label for="city">
                             City
-                            <input id="city" name="city" type="text" value="<?php echo htmlspecialchars($city, ENT_QUOTES, "UTF-8"); ?>" required>
+                            <input id="city" name="city" type="text" value="<?php echo $city; ?>" required>
                         </label>
 
                         <label for="preferredsport">
                             Preferred sport
-                            <input id="preferredsport" type="text" value="<?php echo htmlspecialchars($preferredsport, ENT_QUOTES, "UTF-8"); ?>" readonly>
+                            <input id="preferredsport" type="text" value="<?php echo $preferredsport; ?>" readonly>
                         </label>
 
                         <label for="skilllevel">
                             Pickleball skill level
                             <select id="skilllevel" name="skilllevel" required>
-                                <option value="beginner" <?php if (strtolower($skilllevel) === "beginner") { echo "selected"; } ?>>Beginner</option>
-                                <option value="intermediate" <?php if (strtolower($skilllevel) === "intermediate") { echo "selected"; } ?>>Intermediate</option>
-                                <option value="advanced" <?php if (strtolower($skilllevel) === "advanced") { echo "selected"; } ?>>Advanced</option>
+                                <option value="beginner" <?php if ($skilllevel == "beginner") { echo "selected"; } ?>>Beginner</option>
+                                <option value="intermediate" <?php if ($skilllevel == "intermediate") { echo "selected"; } ?>>Intermediate</option>
+                                <option value="advanced" <?php if ($skilllevel == "advanced") { echo "selected"; } ?>>Advanced</option>
                             </select>
                         </label>
 
