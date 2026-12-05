@@ -1,114 +1,71 @@
 <?php
-// Starts the session so account information can be saved after login.
-session_start();
-
-/* Escapes text before placing it into an SQL Server string literal. */
-function sqlLiteralText($value)
-{
-    if ($value === null) {
-        return "NULL";
-    }
-
-    $value = str_replace("\0", "", (string)$value);
-    return "N'" . str_replace("'", "''", $value) . "'";
-}
-
-// Sends direct visits back to the login form.
-if ($_SERVER["REQUEST_METHOD"] !== "POST") {
-    header("Location: login.html");
-    exit;
-}
-
-// Reads the values submitted by the login form.
-$accountrole = strtolower(trim($_POST["accountrole"] ?? ""));
-$loginemail = trim($_POST["loginemail"] ?? "");
-$loginpassword = $_POST["loginpassword"] ?? "";
-
-// Redirects to the login form if a required value is missing.
-if ($accountrole === "" || $loginemail === "" || $loginpassword === "") {
-    header("Location: login.html?login=failed");
-    exit;
-}
-
-// Connects to the PADDLE PETAL SQL Server database.
 $serverName = "BRANIA\\SQLEXPRESS";
 $connectionOptions = [
     "Database" => "PADDLE PETAL",
-    "Uid" => "",
+    "UID" => "",
     "PWD" => ""
 ];
 
 $conn = sqlsrv_connect($serverName, $connectionOptions);
-
-// Shows the login error modal if the database cannot be reached.
-if ($conn === false) {
-    header("Location: login.html?login=error");
-    exit;
+if ($conn == false) {
+    die(print_r(sqlsrv_errors(), true));
 }
 
-// Looks up the account by email and selected account type.
-$sql = "
-    SELECT TOP 1
-        firstname,
-        lastname,
-        accountrole,
-        playeremail,
-        playerpassword
-    FROM dbo.Users
-    WHERE playeremail = " . sqlLiteralText($loginemail) . "
-      AND LOWER(accountrole) = LOWER(" . sqlLiteralText($accountrole) . ")
-";
+$accountrole   = $_POST['accountrole'];
+$loginemail    = $_POST['loginemail'];
+$loginpassword = $_POST['loginpassword'];
 
+$sql = "SELECT * FROM dbo.Users
+        WHERE playeremail = '$loginemail'
+          AND playerpassword = '$loginpassword'
+          AND accountrole = '$accountrole'";
 $result = sqlsrv_query($conn, $sql);
-
-// Shows the login error modal if the account lookup fails.
-if ($result === false) {
-    sqlsrv_close($conn);
-    header("Location: login.html?login=error");
-    exit;
+if ($result == false) {
+    die(print_r(sqlsrv_errors(), true));
 }
+$user = sqlsrv_fetch_array($result);
 
-// Gets the matching account, if one exists.
-$user = sqlsrv_fetch_array($result, SQLSRV_FETCH_ASSOC);
-
-sqlsrv_free_stmt($result);
-sqlsrv_close($conn);
-
-// Checks whether the submitted password matches the saved password.
-// Supports password_hash() accounts and existing plain-text accounts.
-$passwordMatches = false;
-
-if (is_array($user)) {
-    $savedPassword = (string)$user["playerpassword"];
-
-    if (password_verify($loginpassword, $savedPassword)) {
-        $passwordMatches = true;
-    } elseif (hash_equals($savedPassword, $loginpassword)) {
-        $passwordMatches = true;
-    }
-}
-
-// Redirects back to the login form if the account or password did not match.
-if (!is_array($user) || !$passwordMatches) {
+if ($user == null) {
     header("Location: login.html?login=failed");
     exit;
 }
 
-// Refreshes the session ID after successful authentication.
-session_regenerate_id(true);
-
-// Saves the signed-in account details for the other pages.
-$_SESSION["accountrole"] = strtolower(trim($user["accountrole"]));
-$_SESSION["firstname"] = $user["firstname"];
-$_SESSION["lastname"] = $user["lastname"];
-$_SESSION["playeremail"] = $user["playeremail"];
-
-// Sends players and hosts to their respective pages.
-if ($_SESSION["accountrole"] === "host") {
-    header("Location: manager.php");
-    exit;
+$nextpage = "court.php";
+if (strtolower($user['accountrole']) == "host") {
+    $nextpage = "manager.php";
 }
-
-header("Location: court.php");
-exit;
 ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Logging in | Paddle Petal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+    <style>
+        body { min-height: 100vh; margin: 0; display: grid; place-items: center; color: #102d55; background-color: #f5f9ff; font-family: 'Quicksand', sans-serif; }
+        .login-done { width: min(92%, 460px); padding: 28px; border-radius: 18px; background: #ffffff; box-shadow: 0 14px 38px rgba(16, 45, 85, 0.12); text-align: center; }
+        .login-done h1 { font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 1.6rem; }
+        .login-done .btn-primary { border-color: #1479d2; background-color: #1479d2; }
+    </style>
+</head>
+<body>
+    <main class="login-done">
+        <h1>Welcome, <?php echo $user['firstname']; ?>!</h1>
+        <p>Opening your account...</p>
+
+        <form id="continue-form" action="<?php echo $nextpage; ?>" method="POST">
+            <input type="hidden" name="loginemail" value="<?php echo $loginemail; ?>">
+            <input type="hidden" name="loginpassword" value="<?php echo $loginpassword; ?>">
+            <input type="hidden" name="searchcourts" value="">
+            <input type="hidden" name="manager_action" value="">
+            <button class="btn btn-primary" type="submit">Continue</button>
+        </form>
+    </main>
+
+    <script>
+        document.getElementById("continue-form").submit();
+    </script>
+</body>
+</html>
