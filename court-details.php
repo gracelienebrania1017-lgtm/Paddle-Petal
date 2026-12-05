@@ -1,269 +1,198 @@
 <?php
-// Starts the player's session and checks access to this page.
-session_start();
-
-/*
- * Escapes text before placing it into an SQL Server string literal.
- * This version does not use question-mark SQL parameters.
- */
-function sqlLiteralText($value)
-{
-    if ($value === null) {
-        return "NULL";
-    }
-
-    $value = str_replace("\0", "", (string)$value);
-    return "N'" . str_replace("'", "''", $value) . "'";
-}
-
-if (!isset($_SESSION['accountrole'])) {
-    header("Location: login.html");
-    exit;
-}
-
-if (strtolower($_SESSION['accountrole']) != "player") {
-    header("Location: login.html");
-    exit;
-}
-
-date_default_timezone_set("Asia/Manila");
-
-$firstname = $_SESSION['firstname'] ?? "";
-$lastname = $_SESSION['lastname'] ?? "";
-$courtname = trim($_GET['courtname'] ?? "");
-$city = trim($_GET['city'] ?? "");
-$today = date("Y-m-d");
-$selectedDate = trim($_GET['bookingdate'] ?? $today);
-$timezone = new DateTimeZone("Asia/Manila");
-
-// Validates the selected date and prevents past-date availability searches.
-$selectedDateObject = DateTime::createFromFormat("!Y-m-d", $selectedDate, $timezone);
-
-if (
-    $selectedDateObject == false ||
-    $selectedDateObject->format("Y-m-d") != $selectedDate ||
-    $selectedDate < $today
-) {
-    $selectedDate = $today;
-}
-
-if ($courtname == "") {
-    header("Location: court.php");
-    exit;
-}
-
-// Connects to the Paddle Petal database.
 $serverName = "BRANIA\\SQLEXPRESS";
 $connectionOptions = [
     "Database" => "PADDLE PETAL",
-    "Uid" => "",
+    "UID" => "",
     "PWD" => ""
 ];
 
 $conn = sqlsrv_connect($serverName, $connectionOptions);
-
 if ($conn == false) {
-    die("The court schedule could not be loaded. Check the database connection.");
+    die(print_r(sqlsrv_errors(), true));
 }
 
-// Loads the court, its owner name, and its saved operating hours.
-$courtSQL = "SELECT TOP 1
-                    c.courtname,
-                    c.city,
-                    c.price,
-                    c.image_path,
-                    c.HostEmail,
-                    COALESCE(
-                        NULLIF(
-                            LTRIM(RTRIM(ISNULL(u.firstname, '') + ' ' + ISNULL(u.lastname, ''))),
-                            ''
-                        ),
-                        NULLIF(LTRIM(RTRIM(c.HostEmail)), ''),
-                        'Court host'
-                    ) AS HostName,
-                    CONVERT(VARCHAR(5), c.opening_time, 108) AS opening_time_text,
-                    CONVERT(VARCHAR(5), c.closing_time, 108) AS closing_time_text
-             FROM dbo.Courts AS c
-             LEFT JOIN dbo.Users AS u
-                ON LOWER(LTRIM(RTRIM(u.playeremail))) =
-                   LOWER(LTRIM(RTRIM(c.HostEmail)))
-             WHERE c.courtname = " . sqlLiteralText($courtname) . "
-               AND c.availability = 'Available'";
-
-if ($city != "") {
-    $courtSQL .= " AND c.city = " . sqlLiteralText($city);
+$loginemail = "";
+$loginpassword = "";
+$courtname = "";
+$city = "";
+$bookingdate = "";
+if ($_POST) {
+    $loginemail    = $_POST['loginemail'];
+    $loginpassword = $_POST['loginpassword'];
+    $courtname     = $_POST['courtname'];
+    $city          = $_POST['city'];
+    $bookingdate   = $_POST['bookingdate'];
 }
 
-$courtResult = sqlsrv_query($conn, $courtSQL);
+$hidden = '<input type="hidden" name="loginemail" value="' . $loginemail . '">
+           <input type="hidden" name="loginpassword" value="' . $loginpassword . '">';
 
-if ($courtResult == false) {
-    die("The selected court could not be loaded.");
+$sqlLogin = "SELECT * FROM dbo.Users WHERE playeremail = '$loginemail' AND playerpassword = '$loginpassword'";
+$ansLogin = sqlsrv_query($conn, $sqlLogin);
+$user = sqlsrv_fetch_array($ansLogin);
+
+$found = 0;
+if ($user != null) {
+    if (strtolower($user['accountrole']) == "player") {
+        $found = 1;
+    }
+}
+if ($found == 0) {
+    header("Location: login.html");
+    exit;
+}
+$firstname = $user['firstname'];
+$lastname = $user['lastname'];
+
+$sqlToday = "SELECT CONVERT(VARCHAR(10), GETDATE(), 23) AS TODAY,
+                    DATEPART(HOUR, GETDATE()) AS NOWHOUR,
+                    DATEPART(MINUTE, GETDATE()) AS NOWMINUTE";
+$ansToday = sqlsrv_query($conn, $sqlToday);
+$TodayArray = sqlsrv_fetch_array($ansToday);
+$today = $TodayArray['TODAY'];
+$nowminutes = $TodayArray['NOWHOUR'] * 60 + $TodayArray['NOWMINUTE'];
+
+if ($bookingdate == "") {
+    $bookingdate = $today;
+}
+if ($bookingdate < $today) {
+    $bookingdate = $today;
 }
 
-$court = sqlsrv_fetch_array($courtResult, SQLSRV_FETCH_ASSOC);
-
-if (!is_array($court)) {
+$sqlCourt = "SELECT *,
+                    DATEPART(HOUR, opening_time) AS OPENHOUR,
+                    DATEPART(MINUTE, opening_time) AS OPENMINUTE,
+                    DATEPART(HOUR, closing_time) AS CLOSEHOUR,
+                    DATEPART(MINUTE, closing_time) AS CLOSEMINUTE,
+                    CONVERT(VARCHAR(5), opening_time, 108) AS OPENTEXT,
+                    CONVERT(VARCHAR(5), closing_time, 108) AS CLOSETEXT
+             FROM dbo.Courts
+             WHERE courtname = '$courtname' AND city = '$city' AND availability = 'Available'";
+$ansCourt = sqlsrv_query($conn, $sqlCourt);
+if ($ansCourt == false) {
+    die(print_r(sqlsrv_errors(), true));
+}
+$court = sqlsrv_fetch_array($ansCourt);
+if ($court == null) {
     header("Location: court.php");
     exit;
 }
 
-$courtname = $court['courtname'];
-$city = $court['city'];
-$hostName = $court['HostName'];
+$hostemail = $court['HostEmail'];
+$sqlHost = "SELECT firstname, lastname FROM dbo.Users WHERE playeremail = '$hostemail'";
+$ansHost = sqlsrv_query($conn, $sqlHost);
+$HOST = sqlsrv_fetch_array($ansHost);
+$hostName = "Court host";
+if ($HOST != null) {
+    $hostName = $HOST['firstname'] . " " . $HOST['lastname'];
+}
 
-// Each court time is one bookable slot lasting exactly one hour.
-$slotCapacity = 1;
-
-// Uses only hours saved for this court; missing or invalid hours produce no time options.
-$openingTime = trim((string)($court['opening_time_text'] ?? ""));
-$closingTime = trim((string)($court['closing_time_text'] ?? ""));
-$hoursNotSet = false;
-$hoursInvalid = false;
-$openTimeObject = false;
-$closeTimeObject = false;
-
-if ($openingTime == "" || $closingTime == "") {
-    $hoursNotSet = true;
+$hoursNotSet = 0;
+$hoursInvalid = 0;
+if ($court['opening_time'] == null || $court['closing_time'] == null) {
+    $hoursNotSet = 1;
 } else {
-    $openTimeObject = DateTime::createFromFormat("!H:i", $openingTime, $timezone);
-    $closeTimeObject = DateTime::createFromFormat("!H:i", $closingTime, $timezone);
-
-    if (
-        $openTimeObject == false ||
-        $closeTimeObject == false ||
-        $closeTimeObject <= $openTimeObject
-    ) {
-        $hoursInvalid = true;
+    $openminutes = $court['OPENHOUR'] * 60 + $court['OPENMINUTE'];
+    $closeminutes = $court['CLOSEHOUR'] * 60 + $court['CLOSEMINUTE'];
+    if ($closeminutes <= $openminutes) {
+        $hoursInvalid = 1;
     }
 }
 
-// Loads the number of active bookings for each start time on the selected date.
-$bookedByTime = array();
+$timeOptions = "";
+$hasBookableTime = 0;
+if ($hoursNotSet == 0 && $hoursInvalid == 0) {
+    $hour = $court['OPENHOUR'];
+    $minute = $court['OPENMINUTE'];
 
-$bookedSQL = "SELECT CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
-                     COUNT(*) AS BookedCount
-              FROM dbo.CourtBookings
-              WHERE CourtName = " . sqlLiteralText($courtname) . "
-                AND City = " . sqlLiteralText($city) . "
-                AND BookingDate = " . sqlLiteralText($selectedDate) . "
-                AND BookingStatus <> 'Cancelled'
-              GROUP BY StartTime";
-
-$bookedResult = sqlsrv_query($conn, $bookedSQL);
-
-if ($bookedResult == false) {
-    die("The court bookings could not be loaded.");
-}
-
-while ($booking = sqlsrv_fetch_array($bookedResult, SQLSRV_FETCH_ASSOC)) {
-    $bookedTime = substr($booking['StartTimeText'], 0, 5);
-    $bookedByTime[$bookedTime] = intval($booking['BookedCount']);
-}
-
-// Loads maintenance and other unavailable periods for this court and date.
-$blockedTimes = array();
-
-$blockedSQL = "SELECT CONVERT(VARCHAR(5), StartTime, 108) AS BlockStart,
-                      CONVERT(VARCHAR(5), EndTime, 108) AS BlockEnd
-               FROM dbo.CourtUnavailableHours
-               WHERE CourtName = " . sqlLiteralText($courtname) . "
-                 AND City = " . sqlLiteralText($city) . "
-                 AND BlockDate = " . sqlLiteralText($selectedDate);
-
-$blockedResult = sqlsrv_query($conn, $blockedSQL);
-
-if ($blockedResult == false) {
-    die("The court closures could not be loaded.");
-}
-
-while ($block = sqlsrv_fetch_array($blockedResult, SQLSRV_FETCH_ASSOC)) {
-    $blockedTimes[] = array(
-        "start" => substr($block['BlockStart'], 0, 5),
-        "end" => substr($block['BlockEnd'], 0, 5)
-    );
-}
-
-// Builds one-hour options from the court's saved hours for the selected date.
-$availableTimes = array();
-$currentDateTime = new DateTime("now", $timezone);
-
-if ($hoursNotSet == false && $hoursInvalid == false) {
-    $slotStart = clone $openTimeObject;
-
-    while ($slotStart < $closeTimeObject) {
-        $slotEnd = clone $slotStart;
-        $slotEnd->modify("+1 hour");
-
-        if ($slotEnd > $closeTimeObject) {
-            break;
+    while (($hour + 1) * 60 + $minute <= $closeminutes) {
+        $endhour = $hour + 1;
+        $hourtext = $hour;
+        if ($hour < 10) {
+            $hourtext = "0" . $hour;
         }
+        $endhourtext = $endhour;
+        if ($endhour < 10) {
+            $endhourtext = "0" . $endhour;
+        }
+        $minutetext = $minute;
+        if ($minute < 10) {
+            $minutetext = "0" . $minute;
+        }
+        $starttime = $hourtext . ":" . $minutetext;
+        $endtime = $endhourtext . ":" . $minutetext;
 
-        $startText = $slotStart->format("H:i");
-        $endText = $slotEnd->format("H:i");
+        $ampm = "AM";
+        $hour12 = $hour;
+        if ($hour >= 12) {
+            $ampm = "PM";
+        }
+        if ($hour > 12) {
+            $hour12 = $hour - 12;
+        }
+        if ($hour == 0) {
+            $hour12 = 12;
+        }
+        $endampm = "AM";
+        $endhour12 = $endhour;
+        if ($endhour >= 12) {
+            $endampm = "PM";
+        }
+        if ($endhour > 12) {
+            $endhour12 = $endhour - 12;
+        }
+        $label = $hour12 . ":" . $minutetext . " " . $ampm . " - " . $endhour12 . ":" . $minutetext . " " . $endampm;
 
-        // Only one reservation can be made for each one-hour time.
-        $bookedCount = $bookedByTime[$startText] ?? 0;
-        $remainingSlots = max(0, $slotCapacity - $bookedCount);
-        $isBlocked = false;
+        $sqlBooked = "SELECT COUNT(CourtBookingID) AS booked FROM dbo.CourtBookings
+                      WHERE CourtName = '$courtname' AND City = '$city'
+                        AND BookingDate = '$bookingdate' AND StartTime = '$starttime'
+                        AND BookingStatus = 'Confirmed'";
+        $ansBooked = sqlsrv_query($conn, $sqlBooked);
+        $BookedArray = sqlsrv_fetch_array($ansBooked);
+        $booked = $BookedArray['booked'];
 
-        foreach ($blockedTimes as $blockedTime) {
-            if ($startText < $blockedTime["end"] && $endText > $blockedTime["start"]) {
-                $isBlocked = true;
-                break;
+        $sqlBlocked = "SELECT * FROM dbo.CourtUnavailableHours
+                       WHERE CourtName = '$courtname' AND City = '$city' AND HostEmail = '$hostemail'
+                         AND BlockDate = '$bookingdate'
+                         AND StartTime < '$endtime' AND EndTime > '$starttime'";
+        $ansBlocked = sqlsrv_query($conn, $sqlBlocked);
+        $BLOCK = sqlsrv_fetch_array($ansBlocked);
+
+        $isPast = 0;
+        if ($bookingdate == $today) {
+            if ($hour * 60 + $minute <= $nowminutes) {
+                $isPast = 1;
             }
         }
 
-        $slotDateTime = DateTime::createFromFormat(
-            "!Y-m-d H:i",
-            $selectedDate . " " . $startText,
-            $timezone
-        );
-
-        $isPast = false;
-
-        if ($slotDateTime != false && $slotDateTime <= $currentDateTime) {
-            $isPast = true;
+        if ($BLOCK != null) {
+            $timeOptions = $timeOptions . '<option value="" disabled>' . $label . ' - Blocked by admin: ' . $BLOCK['BlockReason'] . '</option>';
+        } else if ($isPast == 1) {
+            $timeOptions = $timeOptions . '<option value="" disabled>' . $label . ' - Past time</option>';
+        } else if ($booked > 0) {
+            $timeOptions = $timeOptions . '<option value="" disabled>' . $label . ' - Already booked</option>';
+        } else {
+            $timeOptions = $timeOptions . '<option value="' . $starttime . '">' . $label . ' - 1 slot</option>';
+            $hasBookableTime = 1;
         }
 
-        $availableTimes[] = array(
-            "time" => $startText,
-            "end" => $endText,
-            "remaining" => $remainingSlots,
-            "blocked" => $isBlocked,
-            "past" => $isPast
-        );
-
-        $slotStart->modify("+1 hour");
+        $hour = $hour + 1;
     }
 }
-
-$hasBookableTime = false;
-
-foreach ($availableTimes as $timeOption) {
-    if (
-        $timeOption["remaining"] > 0 &&
-        $timeOption["blocked"] == false &&
-        $timeOption["past"] == false
-    ) {
-        $hasBookableTime = true;
-        break;
-    }
-}
-
-sqlsrv_close($conn);
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo htmlspecialchars($courtname, ENT_QUOTES, 'UTF-8'); ?> | Paddle Petal</title>
+    <title><?php echo $courtname; ?> | Paddle Petal</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+    <link rel="stylesheet" href="forms.css">
     <link rel="stylesheet" href="court.css">
     <link rel="stylesheet" href="court-details.css">
 </head>
@@ -276,59 +205,69 @@ sqlsrv_close($conn);
             </a>
 
             <nav class="main-navigation" aria-label="Main navigation">
-                <a class="nav-link active" href="court.php#courts" aria-current="page">Book a court</a>
-                <a class="nav-link" href="openplay.php">Open play</a>
+                <form class="link-form" action="court.php#courts" method="POST">
+                    <?php echo $hidden; ?>
+                    <input type="hidden" name="searchcourts" value="">
+                    <button class="nav-link active link-button" type="submit" aria-current="page">Book a court</button>
+                </form>
+                <form class="link-form" action="openplay.php" method="POST">
+                    <?php echo $hidden; ?>
+                    <input type="hidden" name="searchsessions" value="">
+                    <button class="nav-link link-button" type="submit">Open play</button>
+                </form>
             </nav>
 
             <section class="account-controls">
-                <a class="profile-display text-decoration-none" href="profile.php" aria-label="Open and edit your profile">
-                    <strong class="profile-icon" aria-hidden="true">
-                        <i class="fa-regular fa-user"></i>
-                    </strong>
-                    <p class="profile-name">
-                        <?php echo htmlspecialchars(trim($firstname . " " . $lastname), ENT_QUOTES, 'UTF-8'); ?>
-                    </p>
-                </a>
+                <form class="link-form" action="profile.php" method="POST">
+                    <?php echo $hidden; ?>
+                    <button class="profile-display text-decoration-none link-button" type="submit" aria-label="Open and edit your profile">
+                        <strong class="profile-icon" aria-hidden="true">
+                            <i class="fa-regular fa-user"></i>
+                        </strong>
+                        <p class="profile-name"><?php echo $firstname . " " . $lastname; ?></p>
+                    </button>
+                </form>
             </section>
         </section>
     </header>
 
     <main>
         <section class="court-detail-section">
-            <a class="back-to-courts" href="court.php#courts">
-                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-                Back to courts
-            </a>
+            <form class="link-form" action="court.php#courts" method="POST">
+                <?php echo $hidden; ?>
+                <input type="hidden" name="searchcourts" value="">
+                <button class="back-to-courts link-button" type="submit">
+                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                    Back to courts
+                </button>
+            </form>
 
             <section class="court-detail-layout">
                 <figure class="court-detail-photo">
-                    <img
-                        src="<?php echo htmlspecialchars($court['image_path'], ENT_QUOTES, 'UTF-8'); ?>"
-                        alt="<?php echo htmlspecialchars($courtname, ENT_QUOTES, 'UTF-8'); ?>"
-                    >
+                    <img src="<?php echo $court['image_path']; ?>" alt="<?php echo $courtname; ?>">
                 </figure>
 
                 <article class="court-detail-information">
                     <header class="court-detail-header">
                         <section class="court-title-block">
                             <p class="detail-eyebrow">PADDLE PETAL COURTS</p>
-                            <h1><?php echo htmlspecialchars($courtname, ENT_QUOTES, 'UTF-8'); ?></h1>
+                            <h1><?php echo $courtname; ?></h1>
                         </section>
 
                         <p class="detail-rate">
-                            <strong>₱<?php echo htmlspecialchars($court['price'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                            <strong>&#8369;<?php echo $court['price']; ?></strong>
                             <small>/ hr</small>
                         </p>
                     </header>
 
                     <p class="detail-location">
                         <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-                        <?php echo htmlspecialchars($city, ENT_QUOTES, 'UTF-8'); ?>
+                        <?php echo $city; ?>
                     </p>
 
                     <p class="detail-description">
                         Hosted by
-                        <strong><?php echo htmlspecialchars($hostName, ENT_QUOTES, 'UTF-8'); ?></strong>.
+                        <strong><?php echo $hostName; ?></strong>.
                         Choose one available hour to see the current schedule.
                     </p>
 
@@ -340,14 +279,12 @@ sqlsrv_close($conn);
                         <li>
                             <i class="fa-solid fa-clock" aria-hidden="true"></i>
                             <?php
-                            if ($hoursNotSet) {
+                            if ($hoursNotSet == 1) {
                                 echo "Operating hours not set";
-                            } elseif ($hoursInvalid) {
+                            } else if ($hoursInvalid == 1) {
                                 echo "Saved hours need correction";
                             } else {
-                                echo htmlspecialchars($openingTime, ENT_QUOTES, 'UTF-8')
-                                    . "–"
-                                    . htmlspecialchars($closingTime, ENT_QUOTES, 'UTF-8');
+                                echo $court['OPENTEXT'] . "&ndash;" . $court['CLOSETEXT'];
                             }
                             ?>
                         </li>
@@ -357,19 +294,20 @@ sqlsrv_close($conn);
                         <h2>Available schedule</h2>
                         <p>Choose one available time. Each booking reserves one court for one hour.</p>
 
-                        <?php if ($hoursNotSet) { ?>
+                        <?php if ($hoursNotSet == 1) { ?>
                             <p class="alert alert-warning" role="status">
                                 This court has no operating hours saved yet. Ask the host to add its opening and closing times.
                             </p>
-                        <?php } elseif ($hoursInvalid) { ?>
+                        <?php } else if ($hoursInvalid == 1) { ?>
                             <p class="alert alert-warning" role="status">
                                 This court's saved operating hours are invalid. Ask the host to correct them before booking.
                             </p>
                         <?php } ?>
 
-                        <form class="detail-date-form" id="court-date-form" action="court-details.php" method="GET">
-                            <input type="hidden" name="courtname" value="<?php echo htmlspecialchars($courtname, ENT_QUOTES, 'UTF-8'); ?>">
-                            <input type="hidden" name="city" value="<?php echo htmlspecialchars($city, ENT_QUOTES, 'UTF-8'); ?>">
+                        <form class="detail-date-form" id="court-date-form" action="court-details.php#available-schedule" method="POST">
+                            <?php echo $hidden; ?>
+                            <input type="hidden" name="courtname" value="<?php echo $courtname; ?>">
+                            <input type="hidden" name="city" value="<?php echo $city; ?>">
 
                             <label for="court-booking-date">
                                 Booking date
@@ -377,8 +315,8 @@ sqlsrv_close($conn);
                                     id="court-booking-date"
                                     name="bookingdate"
                                     type="date"
-                                    min="<?php echo htmlspecialchars($today, ENT_QUOTES, 'UTF-8'); ?>"
-                                    value="<?php echo htmlspecialchars($selectedDate, ENT_QUOTES, 'UTF-8'); ?>"
+                                    min="<?php echo $today; ?>"
+                                    value="<?php echo $bookingdate; ?>"
                                     required
                                 >
                             </label>
@@ -386,69 +324,29 @@ sqlsrv_close($conn);
                         </form>
 
                         <form class="detail-booking-form" action="booking.php" method="POST">
+                            <?php echo $hidden; ?>
                             <input type="hidden" name="bookingtype" value="court">
-                            <input type="hidden" name="courtname" value="<?php echo htmlspecialchars($courtname, ENT_QUOTES, 'UTF-8'); ?>">
-                            <input type="hidden" name="city" value="<?php echo htmlspecialchars($city, ENT_QUOTES, 'UTF-8'); ?>">
-                            <input type="hidden" name="bookingdate" value="<?php echo htmlspecialchars($selectedDate, ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="hidden" name="courtname" value="<?php echo $courtname; ?>">
+                            <input type="hidden" name="city" value="<?php echo $city; ?>">
+                            <input type="hidden" name="bookingdate" value="<?php echo $bookingdate; ?>">
 
                             <label for="bookingtime">
                                 Select one available hour on
-                                <strong><?php echo htmlspecialchars($selectedDate, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <strong><?php echo $bookingdate; ?></strong>
 
                                 <select id="bookingtime" name="bookingtime" required>
                                     <option value="">Choose an available hour</option>
-
-                                    <?php foreach ($availableTimes as $timeOption) { ?>
-                                        <?php
-                                        $slotTimeObject = DateTime::createFromFormat(
-                                            "!H:i",
-                                            $timeOption["time"],
-                                            $timezone
-                                        );
-
-                                        $slotEndObject = DateTime::createFromFormat(
-                                            "!H:i",
-                                            $timeOption["end"],
-                                            $timezone
-                                        );
-
-                                        $timeText = $slotTimeObject
-                                            ? $slotTimeObject->format("g:i A")
-                                            : $timeOption["time"];
-
-                                        $endTimeText = $slotEndObject
-                                            ? $slotEndObject->format("g:i A")
-                                            : $timeOption["end"];
-                                        ?>
-
-                                        <?php if ($timeOption["blocked"]) { ?>
-                                            <option value="" disabled>
-                                                <?php echo htmlspecialchars($timeText . "–" . $endTimeText . " — Blocked by host", ENT_QUOTES, 'UTF-8'); ?>
-                                            </option>
-                                        <?php } elseif ($timeOption["past"]) { ?>
-                                            <option value="" disabled>
-                                                <?php echo htmlspecialchars($timeText . "–" . $endTimeText . " — Past time", ENT_QUOTES, 'UTF-8'); ?>
-                                            </option>
-                                        <?php } elseif ($timeOption["remaining"] < 1) { ?>
-                                            <option value="" disabled>
-                                                <?php echo htmlspecialchars($timeText . "–" . $endTimeText . " — Already booked", ENT_QUOTES, 'UTF-8'); ?>
-                                            </option>
-                                        <?php } else { ?>
-                                            <option value="<?php echo htmlspecialchars($timeOption["time"], ENT_QUOTES, 'UTF-8'); ?>">
-                                                <?php echo htmlspecialchars($timeText . "–" . $endTimeText . " — 1 slot", ENT_QUOTES, 'UTF-8'); ?>
-                                            </option>
-                                        <?php } ?>
-                                    <?php } ?>
+                                    <?php echo $timeOptions; ?>
                                 </select>
                             </label>
 
-                            <button class="detail-book-button" type="submit" <?php if ($hasBookableTime == false) { echo "disabled"; } ?>>
+                            <button class="detail-book-button" type="submit" <?php if ($hasBookableTime == 0) { echo "disabled"; } ?>>
                                 Book one hour
                                 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                             </button>
                         </form>
 
-                        <?php if ($hoursNotSet == false && $hoursInvalid == false && $hasBookableTime == false) { ?>
+                        <?php if ($hoursNotSet == 0 && $hoursInvalid == 0 && $hasBookableTime == 0) { ?>
                             <p class="alert alert-info mt-3" role="status">
                                 There are no bookable hours for this date.
                             </p>
@@ -460,13 +358,12 @@ sqlsrv_close($conn);
     </main>
 
     <footer class="court-footer">
-        <p>© 2026 Paddle Petal. All rights reserved.</p>
+        <p>&copy; 2026 Paddle Petal. All rights reserved.</p>
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
 
     <script>
-        // Refreshes the schedule after the player selects a different date.
         document.getElementById("court-booking-date").addEventListener("change", function() {
             document.getElementById("court-date-form").submit();
         });
