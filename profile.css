@@ -174,7 +174,7 @@ a {
     transform: translateY(-1px);
 }
 
-/* Desktop profile dashboard: bookings and edit sections appear in two columns. */
+
 .profile-main-content {
     display: grid !important;
     min-width: 0;
@@ -292,7 +292,7 @@ a {
     white-space: nowrap;
 }
 
-/* Places the cancel action below the booking details and aligns it to the right. */
+
 .cancel-booking-form {
     display: flex !important;
     grid-column: 1 / -1;
