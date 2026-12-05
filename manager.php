@@ -1,832 +1,493 @@
 <?php
-session_start();
-
-/* Read an array value, with a fallback when it is missing. */
-function readValue($source, $key, $default = "")
-{
-    return isset($source[$key]) ? $source[$key] : $default;
-}
-
-/* Escape text before adding it to a SQL Server string literal. */
-function sqlText($value)
-{
-    $value = str_replace("\0", "", (string)$value);
-    return "N'" . str_replace("'", "''", $value) . "'";
-}
-
-/* Convert numeric input to a safe whole-number SQL value. */
-function sqlInteger($value)
-{
-    return is_numeric($value) ? (string)(int)$value : "0";
-}
-
-/* Convert numeric input to a safe decimal SQL value. */
-function sqlDecimal($value)
-{
-    return is_numeric($value)
-        ? number_format((float)$value, 2, ".", "")
-        : "0.00";
-}
-
-/* Require a signed-in host before loading the dashboard. */
-if (!isset($_SESSION["accountrole"])) {
-    header("Location: login.html");
-    exit;
-}
-
-if (strtolower((string)$_SESSION["accountrole"]) !== "host") {
-    header("Location: court.php");
-    exit;
-}
-
-/* Read the signed-in host details from the login session. */
-$hostEmail = trim((string)readValue($_SESSION, "playeremail"));
-$hostFirstName = (string)readValue($_SESSION, "firstname");
-$hostLastName = (string)readValue($_SESSION, "lastname");
-$hostName = trim($hostFirstName . " " . $hostLastName);
-
-$managerMessage = "";
-$managerError = false;
-
-/* Connect to the Paddle Petal SQL Server database. */
 $serverName = "BRANIA\\SQLEXPRESS";
 $connectionOptions = [
     "Database" => "PADDLE PETAL",
-    "Uid" => "",
+    "UID" => "",
     "PWD" => ""
 ];
 
 $conn = sqlsrv_connect($serverName, $connectionOptions);
-
-if ($conn === false) {
+if ($conn == false) {
     die(print_r(sqlsrv_errors(), true));
 }
 
-/* Save a court or open-play image and return its relative path. */
-function uploadManagerImage($uploadedImage, $folderName, $filePrefix)
-{
-    if (!is_array($uploadedImage) || !isset($uploadedImage["error"])) {
-        return "";
-    }
-
-    if ($uploadedImage["error"] === UPLOAD_ERR_NO_FILE) {
-        return "";
-    }
-
-    if ($uploadedImage["error"] !== UPLOAD_ERR_OK) {
-        return false;
-    }
-
-    if (
-        empty($uploadedImage["tmp_name"]) ||
-        !is_uploaded_file($uploadedImage["tmp_name"]) ||
-        $uploadedImage["size"] > 5 * 1024 * 1024
-    ) {
-        return false;
-    }
-
-    $imageDetails = getimagesize($uploadedImage["tmp_name"]);
-
-    if ($imageDetails === false) {
-        return false;
-    }
-
-    $allowedTypes = [
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/gif" => "gif",
-        "image/webp" => "webp"
-    ];
-
-    $imageType = $imageDetails["mime"] ?? "";
-
-    if (!isset($allowedTypes[$imageType])) {
-        return false;
-    }
-
-    if (!in_array($folderName, ["courts", "openplay"], true)) {
-        return false;
-    }
-
-    $uploadFolder = __DIR__ . DIRECTORY_SEPARATOR . "images" .
-        DIRECTORY_SEPARATOR . $folderName;
-
-    if (
-        !is_dir($uploadFolder) &&
-        !mkdir($uploadFolder, 0755, true) &&
-        !is_dir($uploadFolder)
-    ) {
-        return false;
-    }
-
-    $imageFileName = $filePrefix . "_" . bin2hex(random_bytes(12)) .
-        "." . $allowedTypes[$imageType];
-
-    $destination = $uploadFolder . DIRECTORY_SEPARATOR . $imageFileName;
-
-    if (!move_uploaded_file($uploadedImage["tmp_name"], $destination)) {
-        return false;
-    }
-
-    return "images/" . $folderName . "/" . $imageFileName;
+$loginemail = "";
+$loginpassword = "";
+$managerAction = "";
+if ($_POST) {
+    $loginemail    = $_POST['loginemail'];
+    $loginpassword = $_POST['loginpassword'];
+    $managerAction = $_POST['manager_action'];
 }
 
-/* Process host dashboard forms. */
-if (isset($_POST["manager_action"])) {
-    $managerAction = (string)readValue($_POST, "manager_action");
+$hidden = '<input type="hidden" name="loginemail" value="' . $loginemail . '">
+           <input type="hidden" name="loginpassword" value="' . $loginpassword . '">';
 
-    /* Add a court listing for this host. */
-    if ($managerAction === "create_court") {
-        $courtName = trim((string)readValue($_POST, "courtname"));
-        $city = trim((string)readValue($_POST, "city"));
-        $price = readValue($_POST, "price");
-        $capacity = readValue($_POST, "guest_capacity");
-        $openingTime = trim((string)readValue($_POST, "opening_time"));
-        $closingTime = trim((string)readValue($_POST, "closing_time"));
+$sqlLogin = "SELECT * FROM dbo.Users WHERE playeremail = '$loginemail' AND playerpassword = '$loginpassword'";
+$ansLogin = sqlsrv_query($conn, $sqlLogin);
+$user = sqlsrv_fetch_array($ansLogin);
 
-        $openingTimeObject = DateTime::createFromFormat("!H:i", $openingTime);
-        $closingTimeObject = DateTime::createFromFormat("!H:i", $closingTime);
-
-        if (
-            $courtName === "" ||
-            $city === "" ||
-            !is_numeric($price) ||
-            !is_numeric($capacity)
-        ) {
-            $managerMessage = "Enter the court name, city, valid rate, and slot count.";
-            $managerError = true;
-        } elseif ((float)$price < 0 || (int)$capacity < 1) {
-            $managerMessage = "The hourly rate must be zero or more, and capacity must be at least one.";
-            $managerError = true;
-        } elseif (
-            $openingTimeObject === false ||
-            $closingTimeObject === false ||
-            $openingTimeObject->format("H:i") !== $openingTime ||
-            $closingTimeObject->format("H:i") !== $closingTime ||
-            $closingTimeObject <= $openingTimeObject
-        ) {
-            $managerMessage = "Enter valid operating hours. Closing time must be after opening time.";
-            $managerError = true;
-        } else {
-            $imagePath = uploadManagerImage(
-                readValue($_FILES, "court_image"),
-                "courts",
-                "court"
-            );
-
-            if ($imagePath === "") {
-                $managerMessage = "Choose a court image to upload.";
-                $managerError = true;
-            } elseif ($imagePath === false) {
-                $managerMessage = "Upload a JPG, PNG, GIF, or WebP image under 5 MB.";
-                $managerError = true;
-            } else {
-                $sql = "INSERT INTO dbo.Courts
-                        (courtname, city, price, guest_capacity, image_path,
-                         availability, HostEmail, opening_time, closing_time)
-                        VALUES (" .
-                            sqlText($courtName) . ", " .
-                            sqlText($city) . ", " .
-                            sqlDecimal($price) . ", " .
-                            sqlInteger($capacity) . ", " .
-                            sqlText($imagePath) . ", " .
-                            "'Available', " .
-                            sqlText($hostEmail) . ", " .
-                            sqlText($openingTime) . ", " .
-                            sqlText($closingTime) .
-                        ")";
-
-                $result = sqlsrv_query($conn, $sql);
-
-                if ($result === false) {
-                    $savedImage = __DIR__ . DIRECTORY_SEPARATOR .
-                        str_replace("/", DIRECTORY_SEPARATOR, $imagePath);
-
-                    if (is_file($savedImage)) {
-                        unlink($savedImage);
-                    }
-
-                    $managerMessage = "The court could not be created. Check whether its name already exists.";
-                    $managerError = true;
-                } else {
-                    $managerMessage = "The court and its image were added.";
-                }
-            }
-        }
+$found = 0;
+if ($user != null) {
+    if (strtolower($user['accountrole']) == "host") {
+        $found = 1;
     }
+}
+if ($found == 0) {
+    header("Location: login.html");
+    exit;
+}
 
-    /* Update a court's price, capacity, hours, status, or image. */
-    elseif ($managerAction === "update_court") {
-        $courtName = trim((string)readValue($_POST, "courtname"));
-        $city = trim((string)readValue($_POST, "city"));
-        $price = readValue($_POST, "price");
-        $capacity = readValue($_POST, "guest_capacity");
-        $openingTime = trim((string)readValue($_POST, "opening_time"));
-        $closingTime = trim((string)readValue($_POST, "closing_time"));
-        $availability = (string)readValue($_POST, "availability");
+$hostEmail = $loginemail;
+$hostFirstName = $user['firstname'];
+$hostName = $user['firstname'] . " " . $user['lastname'];
+$hostPicture = $user['profilepicture'];
 
-        $openingTimeObject = DateTime::createFromFormat("!H:i", $openingTime);
-        $closingTimeObject = DateTime::createFromFormat("!H:i", $closingTime);
+$managerMessage = "";
+$managerError = 0;
 
-        if (!is_numeric($price) || !is_numeric($capacity)) {
-            $managerMessage = "Enter a valid price and slot count.";
-            $managerError = true;
-        } elseif ((float)$price < 0 || (int)$capacity < 1) {
-            $managerMessage = "Enter a valid price and slot count.";
-            $managerError = true;
-        } elseif (
-            $availability !== "Available" &&
-            $availability !== "Unavailable"
-        ) {
-            $managerMessage = "Choose a valid court status.";
-            $managerError = true;
-        } elseif (
-            $openingTimeObject === false ||
-            $closingTimeObject === false ||
-            $openingTimeObject->format("H:i") !== $openingTime ||
-            $closingTimeObject->format("H:i") !== $closingTime ||
-            $closingTimeObject <= $openingTimeObject
-        ) {
-            $managerMessage = "Enter valid operating hours. Closing time must be after opening time.";
-            $managerError = true;
-        } else {
-            $newImagePath = uploadManagerImage(
-                readValue($_FILES, "court_image"),
-                "courts",
-                "court"
-            );
+if ($managerAction == "create_court") {
+    $courtName   = $_POST['courtname'];
+    $city        = $_POST['city'];
+    $price       = $_POST['price'];
+    $openingTime = $_POST['opening_time'];
+    $closingTime = $_POST['closing_time'];
 
-            if ($newImagePath === false) {
-                $managerMessage = "Upload a JPG, PNG, GIF, or WebP image under 5 MB.";
-                $managerError = true;
-            } else {
-                $sql = "UPDATE dbo.Courts
-                        SET price = " . sqlDecimal($price) . ",
-                            guest_capacity = " . sqlInteger($capacity) . ",
-                            image_path = COALESCE(NULLIF(" . sqlText($newImagePath) . ", N''), image_path),
-                            availability = " . sqlText($availability) . ",
-                            opening_time = " . sqlText($openingTime) . ",
-                            closing_time = " . sqlText($closingTime) . "
-                        WHERE courtname = " . sqlText($courtName) . "
-                          AND city = " . sqlText($city) . "
-                          AND HostEmail = " . sqlText($hostEmail);
+    $sql1 = "SELECT COUNT(courtname) AS same FROM dbo.Courts WHERE courtname = '$courtName' AND city = '$city'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $SameArray = sqlsrv_fetch_array($ans1);
+    $same = $SameArray['same'];
 
-                $result = sqlsrv_query($conn, $sql);
+    $destination = "images/courts/";
 
-                if ($result === false) {
-                    if ($newImagePath !== "") {
-                        $savedImage = __DIR__ . DIRECTORY_SEPARATOR .
-                            str_replace("/", DIRECTORY_SEPARATOR, $newImagePath);
+    $filename = "court_" . basename($_FILES['court_image']['name']);
 
-                        if (is_file($savedImage)) {
-                            unlink($savedImage);
-                        }
-                    }
+    $targetfilepath = $destination . $filename;
 
-                    $managerMessage = "The court changes could not be saved.";
-                    $managerError = true;
-                } else {
-                    $managerMessage = "The court details were updated.";
-                }
-            }
-        }
-    }
+    $allowfile = array('jpeg', 'png', 'jpg', 'gif', 'webp');
 
-    /* Delete a court only when it has no booking history. */
-    elseif ($managerAction === "delete_court") {
-        $courtName = trim((string)readValue($_POST, "courtname"));
-        $city = trim((string)readValue($_POST, "city"));
+    $filetype = pathinfo($targetfilepath, PATHINFO_EXTENSION);
 
-        if ($courtName === "" || $city === "") {
-            $managerMessage = "Choose a valid court to delete.";
-            $managerError = true;
-        } elseif (!sqlsrv_begin_transaction($conn)) {
-            $managerMessage = "The court could not be deleted. Please try again.";
-            $managerError = true;
-        } else {
-            $courtBookingCheckSQL = "SELECT COUNT(*) AS BookingCount
-                                     FROM dbo.CourtBookings
-                                     WHERE CourtName = " . sqlText($courtName) . "
-                                       AND City = " . sqlText($city);
-
-            $courtBookingCheckResult = sqlsrv_query($conn, $courtBookingCheckSQL);
-            $courtBookingCheck = false;
-
-            if ($courtBookingCheckResult !== false) {
-                $courtBookingCheck = sqlsrv_fetch_array(
-                    $courtBookingCheckResult,
-                    SQLSRV_FETCH_ASSOC
-                );
-            }
-
-            $openPlayBookingCheckSQL = "SELECT COUNT(*) AS BookingCount
-                                        FROM dbo.OpenPlayBookings AS b
-                                        INNER JOIN dbo.HostOpenPlaySessions AS s
-                                            ON b.SessionID = s.SessionID
-                                        WHERE s.HostEmail = " . sqlText($hostEmail) . "
-                                          AND s.CourtName = " . sqlText($courtName) . "
-                                          AND s.City = " . sqlText($city);
-
-            $openPlayBookingCheckResult = sqlsrv_query($conn, $openPlayBookingCheckSQL);
-            $openPlayBookingCheck = false;
-
-            if ($openPlayBookingCheckResult !== false) {
-                $openPlayBookingCheck = sqlsrv_fetch_array(
-                    $openPlayBookingCheckResult,
-                    SQLSRV_FETCH_ASSOC
-                );
-            }
-
-            if (
-                $courtBookingCheckResult === false ||
-                $openPlayBookingCheckResult === false ||
-                $courtBookingCheck === false ||
-                $openPlayBookingCheck === false
-            ) {
-                sqlsrv_rollback($conn);
-                $managerMessage = "The booking history could not be checked, so the court was not deleted.";
-                $managerError = true;
-            } elseif (
-                (int)$courtBookingCheck["BookingCount"] > 0 ||
-                (int)$openPlayBookingCheck["BookingCount"] > 0
-            ) {
-                sqlsrv_rollback($conn);
-                $managerMessage = "This court has booking history. Set its status to Unavailable to keep player receipts and history.";
-                $managerError = true;
-            } else {
-                $deleteSessionsSQL = "DELETE FROM dbo.HostOpenPlaySessions
-                                      WHERE HostEmail = " . sqlText($hostEmail) . "
-                                        AND CourtName = " . sqlText($courtName) . "
-                                        AND City = " . sqlText($city);
-
-                $deleteSessionsResult = sqlsrv_query($conn, $deleteSessionsSQL);
-
-                $deleteBlocksSQL = "DELETE FROM dbo.CourtUnavailableHours
-                                    WHERE HostEmail = " . sqlText($hostEmail) . "
-                                      AND CourtName = " . sqlText($courtName) . "
-                                      AND City = " . sqlText($city);
-
-                $deleteBlocksResult = false;
-
-                if ($deleteSessionsResult !== false) {
-                    $deleteBlocksResult = sqlsrv_query($conn, $deleteBlocksSQL);
-                }
-
-                $deleteCourtSQL = "DELETE FROM dbo.Courts
-                                   WHERE courtname = " . sqlText($courtName) . "
-                                     AND city = " . sqlText($city) . "
-                                     AND HostEmail = " . sqlText($hostEmail);
-
-                $deleteCourtResult = false;
-
-                if ($deleteBlocksResult !== false) {
-                    $deleteCourtResult = sqlsrv_query($conn, $deleteCourtSQL);
-                }
-
-                if (
-                    $deleteSessionsResult === false ||
-                    $deleteBlocksResult === false ||
-                    $deleteCourtResult === false ||
-                    sqlsrv_rows_affected($deleteCourtResult) < 1
-                ) {
-                    sqlsrv_rollback($conn);
-                    $managerMessage = "The court could not be deleted. Check whether database relationships prevent removal.";
-                    $managerError = true;
-                } elseif (!sqlsrv_commit($conn)) {
-                    sqlsrv_rollback($conn);
-                    $managerMessage = "The court could not be deleted. Please try again.";
-                    $managerError = true;
-                } else {
-                    $managerMessage = "The court, its unused open-play sessions, and unavailable-hour blocks were deleted.";
-                }
-            }
-        }
-    }
-
-    /* Add one open-play session. Submit again to create another session. */
-    elseif ($managerAction === "create_openplay") {
-        $sessionName = trim((string)readValue($_POST, "sessionname"));
-        $courtName = trim((string)readValue($_POST, "courtname"));
-        $city = trim((string)readValue($_POST, "city"));
-        $playDate = trim((string)readValue($_POST, "playdate"));
-        $startTime = trim((string)readValue($_POST, "starttime"));
-        $endTime = trim((string)readValue($_POST, "endtime"));
-        $fee = readValue($_POST, "fee");
-        $capacity = readValue($_POST, "playercapacity");
-
-        if (
-            $sessionName === "" ||
-            $courtName === "" ||
-            $city === "" ||
-            $playDate === ""
-        ) {
-            $managerMessage = "Complete the open-play session details.";
-            $managerError = true;
-        } elseif (
-            $startTime >= $endTime ||
-            !is_numeric($fee) ||
-            !is_numeric($capacity) ||
-            (float)$fee < 0 ||
-            (int)$capacity < 1
-        ) {
-            $managerMessage = "Check the session times, fee, and player capacity.";
-            $managerError = true;
-        } else {
-            $courtSQL = "SELECT courtname
-                         FROM dbo.Courts
-                         WHERE courtname = " . sqlText($courtName) . "
-                           AND city = " . sqlText($city) . "
-                           AND HostEmail = " . sqlText($hostEmail) . "
-                           AND availability = 'Available'";
-
-            $courtResult = sqlsrv_query($conn, $courtSQL);
-
-            if ($courtResult === false) {
-                $managerMessage = "The court could not be checked.";
-                $managerError = true;
-            } else {
-                $court = sqlsrv_fetch_array($courtResult, SQLSRV_FETCH_ASSOC);
-
-                if ($court === false) {
-                    $managerMessage = "Choose one of your available courts for this session.";
-                    $managerError = true;
-                } else {
-                    $imagePath = uploadManagerImage(
-                        readValue($_FILES, "openplay_image"),
-                        "openplay",
-                        "session"
-                    );
-
-                    if ($imagePath === false) {
-                        $managerMessage = "Upload a JPG, PNG, GIF, or WebP image under 5 MB.";
-                        $managerError = true;
-                    } else {
-                        $sql = "INSERT INTO dbo.HostOpenPlaySessions
-                                (HostEmail, SessionName, CourtName, City, PlayDate,
-                                 StartTime, EndTime, Fee, PlayerCapacity, ImagePath)
-                                VALUES (" .
-                                    sqlText($hostEmail) . ", " .
-                                    sqlText($sessionName) . ", " .
-                                    sqlText($courtName) . ", " .
-                                    sqlText($city) . ", " .
-                                    sqlText($playDate) . ", " .
-                                    sqlText($startTime) . ", " .
-                                    sqlText($endTime) . ", " .
-                                    sqlDecimal($fee) . ", " .
-                                    sqlInteger($capacity) . ", " .
-                                    sqlText($imagePath) .
-                                ")";
-
-                        $result = sqlsrv_query($conn, $sql);
-
-                        if ($result === false) {
-                            if ($imagePath !== "") {
-                                $savedImage = __DIR__ . DIRECTORY_SEPARATOR .
-                                    str_replace("/", DIRECTORY_SEPARATOR, $imagePath);
-
-                                if (is_file($savedImage)) {
-                                    unlink($savedImage);
-                                }
-                            }
-
-                            $managerMessage = "The open-play session could not be created.";
-                            $managerError = true;
-                        } else {
-                            $managerMessage = "The open-play session was created. Submit the form again to add another.";
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /* Update an existing open-play session and keep its current image if none is selected. */
-    elseif ($managerAction === "update_openplay") {
-        $sessionID = filter_var(
-            readValue($_POST, "sessionid"),
-            FILTER_VALIDATE_INT
-        );
-        $sessionName = trim((string)readValue($_POST, "sessionname"));
-        $playDate = trim((string)readValue($_POST, "playdate"));
-        $startTime = trim((string)readValue($_POST, "starttime"));
-        $endTime = trim((string)readValue($_POST, "endtime"));
-        $fee = readValue($_POST, "fee");
-        $capacity = readValue($_POST, "playercapacity");
-        $isActive = (string)readValue($_POST, "isactive");
-
-        if (!$sessionID || $sessionName === "" || $playDate === "") {
-            $managerMessage = "Enter the session name, date, and a valid session.";
-            $managerError = true;
-        } elseif (
-            $startTime >= $endTime ||
-            !is_numeric($fee) ||
-            !is_numeric($capacity) ||
-            (float)$fee < 0 ||
-            (int)$capacity < 1
-        ) {
-            $managerMessage = "Check the session times, fee, and player capacity.";
-            $managerError = true;
-        } elseif ($isActive !== "0" && $isActive !== "1") {
-            $managerMessage = "Choose whether the session is active or paused.";
-            $managerError = true;
-        } else {
-            $imagePath = uploadManagerImage(
-                readValue($_FILES, "openplay_image"),
-                "openplay",
-                "session"
-            );
-
-            if ($imagePath === false) {
-                $managerMessage = "Upload a JPG, PNG, GIF, or WebP image under 5 MB.";
-                $managerError = true;
-            } else {
-                $imageSQL = "";
-
-                if ($imagePath !== "") {
-                    $imageSQL = "ImagePath = " . sqlText($imagePath) . ", ";
-                }
-
-                $sql = "UPDATE dbo.HostOpenPlaySessions
-                        SET SessionName = " . sqlText($sessionName) . ",
-                            PlayDate = " . sqlText($playDate) . ",
-                            StartTime = " . sqlText($startTime) . ",
-                            EndTime = " . sqlText($endTime) . ",
-                            Fee = " . sqlDecimal($fee) . ",
-                            PlayerCapacity = " . sqlInteger($capacity) . ",
-                            " . $imageSQL . "
-                            IsActive = " . sqlInteger($isActive) . "
-                        WHERE SessionID = " . sqlInteger($sessionID) . "
-                          AND HostEmail = " . sqlText($hostEmail);
-
-                $result = sqlsrv_query($conn, $sql);
-
-                if ($result === false) {
-                    if ($imagePath !== "") {
-                        $savedImage = __DIR__ . DIRECTORY_SEPARATOR .
-                            str_replace("/", DIRECTORY_SEPARATOR, $imagePath);
-
-                        if (is_file($savedImage)) {
-                            unlink($savedImage);
-                        }
-                    }
-
-                    $managerMessage = "The open-play session could not be updated.";
-                    $managerError = true;
-                } else {
-                    $managerMessage = "The open-play session was updated.";
-                }
-            }
-        }
-    }
-
-    /* Delete an open-play session owned by this host. */
-    elseif ($managerAction === "delete_openplay") {
-        $sessionID = filter_var(
-            readValue($_POST, "sessionid"),
-            FILTER_VALIDATE_INT
-        );
-
-        if (!$sessionID) {
-            $managerMessage = "Choose a valid session to delete.";
-            $managerError = true;
-        } else {
-            $sql = "DELETE FROM dbo.HostOpenPlaySessions
-                    WHERE SessionID = " . sqlInteger($sessionID) . "
-                      AND HostEmail = " . sqlText($hostEmail);
-
+    if ($courtName == "" || $city == "" || $price == "") {
+        $managerMessage = "Enter the court name, city, and a valid rate.";
+        $managerError = 1;
+    } else if ($price < 0) {
+        $managerMessage = "The hourly rate must be zero or more.";
+        $managerError = 1;
+    } else if ($openingTime == "" || $closingTime == "" || $closingTime <= $openingTime) {
+        $managerMessage = "Enter valid operating hours. Closing time must be after opening time.";
+        $managerError = 1;
+    } else if ($same > 0) {
+        $managerMessage = "The court could not be created. A court with this name already exists in this city.";
+        $managerError = 1;
+    } else if ($_FILES['court_image']['name'] == "") {
+        $managerMessage = "Choose a court image to upload.";
+        $managerError = 1;
+    } else if (in_array(strtolower($filetype), $allowfile) == false) {
+        $managerMessage = "Upload a JPG, PNG, GIF, or WebP image.";
+        $managerError = 1;
+    } else {
+        $finalfolder = move_uploaded_file($_FILES['court_image']['tmp_name'], $targetfilepath);
+        if ($finalfolder) {
+            $sql = "INSERT INTO dbo.Courts
+                    (courtname, city, price, guest_capacity, image_path, availability, HostEmail, opening_time, closing_time)
+                    VALUES ('$courtName', '$city', '$price', 1, '$targetfilepath', 'Available', '$hostEmail', '$openingTime', '$closingTime')";
             $result = sqlsrv_query($conn, $sql);
-
-            if ($result === false) {
-                $managerMessage = "The session could not be deleted. It may already have player bookings.";
-                $managerError = true;
+            if ($result) {
+                $managerMessage = "The court and its image were added.";
             } else {
-                $managerMessage = "The open-play session was deleted.";
+                die(print_r(sqlsrv_errors(), true));
             }
-        }
-    }
-
-    /* Block a time range for a court owned by this host. */
-    elseif ($managerAction === "block_hours") {
-        $courtName = trim((string)readValue($_POST, "courtname"));
-        $city = trim((string)readValue($_POST, "city"));
-        $blockDate = trim((string)readValue($_POST, "blockdate"));
-        $startTime = trim((string)readValue($_POST, "starttime"));
-        $endTime = trim((string)readValue($_POST, "endtime"));
-        $reason = trim((string)readValue($_POST, "blockreason"));
-
-        if (
-            $courtName === "" ||
-            $city === "" ||
-            $blockDate === "" ||
-            $reason === ""
-        ) {
-            $managerMessage = "Complete the court, date, time range, and reason.";
-            $managerError = true;
-        } elseif ($startTime >= $endTime) {
-            $managerMessage = "The unavailable-hours end time must be after its start time.";
-            $managerError = true;
         } else {
-            $courtSQL = "SELECT courtname
-                         FROM dbo.Courts
-                         WHERE courtname = " . sqlText($courtName) . "
-                           AND city = " . sqlText($city) . "
-                           AND HostEmail = " . sqlText($hostEmail);
-
-            $courtResult = sqlsrv_query($conn, $courtSQL);
-
-            if ($courtResult === false) {
-                $managerMessage = "The court could not be checked.";
-                $managerError = true;
-            } elseif (sqlsrv_fetch_array($courtResult, SQLSRV_FETCH_ASSOC) === false) {
-                $managerMessage = "That court is not assigned to your host account.";
-                $managerError = true;
-            } else {
-                $sql = "INSERT INTO dbo.CourtUnavailableHours
-                        (HostEmail, CourtName, City, BlockDate, StartTime,
-                         EndTime, BlockReason)
-                        VALUES (" .
-                            sqlText($hostEmail) . ", " .
-                            sqlText($courtName) . ", " .
-                            sqlText($city) . ", " .
-                            sqlText($blockDate) . ", " .
-                            sqlText($startTime) . ", " .
-                            sqlText($endTime) . ", " .
-                            sqlText($reason) .
-                        ")";
-
-                $result = sqlsrv_query($conn, $sql);
-
-                if ($result === false) {
-                    $managerMessage = "The unavailable hours could not be saved.";
-                    $managerError = true;
-                } else {
-                    $managerMessage = "The court hours were marked unavailable.";
-                }
-            }
-        }
-    }
-
-    /* Remove one unavailable-hours block owned by this host. */
-    elseif ($managerAction === "remove_block") {
-        $blockID = filter_var(
-            readValue($_POST, "blockid"),
-            FILTER_VALIDATE_INT
-        );
-
-        if (!$blockID) {
-            $managerMessage = "Choose a valid unavailable-hours block.";
-            $managerError = true;
-        } else {
-            $sql = "DELETE FROM dbo.CourtUnavailableHours
-                    WHERE BlockID = " . sqlInteger($blockID) . "
-                      AND HostEmail = " . sqlText($hostEmail);
-
-            $result = sqlsrv_query($conn, $sql);
-
-            if ($result === false) {
-                $managerMessage = "The unavailable-hours block could not be removed.";
-                $managerError = true;
-            } else {
-                $managerMessage = "The unavailable-hours block was removed.";
-            }
+            $managerMessage = "The image could not be saved. Check that the images/courts folder exists.";
+            $managerError = 1;
         }
     }
 }
 
-/* Load courts owned by this host. */
-$courtRows = [];
+else if ($managerAction == "update_court") {
+    $courtName    = $_POST['courtname'];
+    $city         = $_POST['city'];
+    $price        = $_POST['price'];
+    $openingTime  = $_POST['opening_time'];
+    $closingTime  = $_POST['closing_time'];
+    $availability = $_POST['availability'];
 
-$courtSQL = "SELECT courtname, city, price, guest_capacity, image_path,
-                    availability,
-                    CONVERT(VARCHAR(5), opening_time, 108) AS OpeningTimeText,
-                    CONVERT(VARCHAR(5), closing_time, 108) AS ClosingTimeText
+    $statuses = array('Available', 'Unavailable');
+
+    $newImagePath = "";
+    $uploadMessage = "";
+    if ($_FILES['court_image']['name'] != "") {
+        $destination = "images/courts/";
+
+        $filename = "court_" . basename($_FILES['court_image']['name']);
+
+        $targetfilepath = $destination . $filename;
+
+        $allowfile = array('jpeg', 'png', 'jpg', 'gif', 'webp');
+
+        $filetype = pathinfo($targetfilepath, PATHINFO_EXTENSION);
+
+        if (in_array(strtolower($filetype), $allowfile)) {
+            $finalfolder = move_uploaded_file($_FILES['court_image']['tmp_name'], $targetfilepath);
+            if ($finalfolder) {
+                $newImagePath = $targetfilepath;
+            } else {
+                $uploadMessage = "The image could not be saved. Check that the images/courts folder exists.";
+            }
+        } else {
+            $uploadMessage = "Upload a JPG, PNG, GIF, or WebP image.";
+        }
+    }
+
+    if ($price == "" || $price < 0) {
+        $managerMessage = "Enter a valid price.";
+        $managerError = 1;
+    } else if (in_array($availability, $statuses) == false) {
+        $managerMessage = "Choose a valid court status.";
+        $managerError = 1;
+    } else if ($openingTime == "" || $closingTime == "" || $closingTime <= $openingTime) {
+        $managerMessage = "Enter valid operating hours. Closing time must be after opening time.";
+        $managerError = 1;
+    } else if ($uploadMessage != "") {
+        $managerMessage = $uploadMessage;
+        $managerError = 1;
+    } else {
+        if ($newImagePath == "") {
+            $imagevalue = "image_path";
+        } else {
+            $imagevalue = "'$newImagePath'";
+        }
+
+        $sql = "UPDATE dbo.Courts
+                SET price = '$price', guest_capacity = 1, image_path = $imagevalue,
+                    availability = '$availability', opening_time = '$openingTime', closing_time = '$closingTime'
+                WHERE courtname = '$courtName' AND city = '$city' AND HostEmail = '$hostEmail'";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $managerMessage = "The court details were updated.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
+        }
+    }
+}
+
+else if ($managerAction == "delete_court") {
+    $courtName = $_POST['courtname'];
+    $city      = $_POST['city'];
+
+    $sql1 = "SELECT COUNT(CourtBookingID) AS bookings FROM dbo.CourtBookings
+             WHERE CourtName = '$courtName' AND City = '$city'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $BookingsArray = sqlsrv_fetch_array($ans1);
+    $bookings = $BookingsArray['bookings'];
+
+    $sql2 = "SELECT COUNT(OpenPlayBookingID) AS plays FROM dbo.OpenPlayBookings
+             WHERE SessionID IN (SELECT SessionID FROM dbo.HostOpenPlaySessions
+                                 WHERE HostEmail = '$hostEmail' AND CourtName = '$courtName' AND City = '$city')";
+    $ans2 = sqlsrv_query($conn, $sql2);
+    $PlaysArray = sqlsrv_fetch_array($ans2);
+    $plays = $PlaysArray['plays'];
+
+    if ($bookings > 0 || $plays > 0) {
+        $managerMessage = "This court has booking history. Set its status to Unavailable to keep player receipts and history.";
+        $managerError = 1;
+    } else {
+        $sql3 = "DELETE FROM dbo.HostOpenPlaySessions WHERE HostEmail = '$hostEmail' AND CourtName = '$courtName' AND City = '$city'";
+        sqlsrv_query($conn, $sql3);
+        $sql4 = "DELETE FROM dbo.CourtUnavailableHours WHERE HostEmail = '$hostEmail' AND CourtName = '$courtName' AND City = '$city'";
+        sqlsrv_query($conn, $sql4);
+        $sql = "DELETE FROM dbo.Courts WHERE courtname = '$courtName' AND city = '$city' AND HostEmail = '$hostEmail'";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $managerMessage = "The court, its unused open-play sessions, and unavailable-hour blocks were deleted.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
+        }
+    }
+}
+
+else if ($managerAction == "create_openplay") {
+    $sessionName = $_POST['sessionname'];
+    $courtName   = $_POST['courtname'];
+    $city        = $_POST['city'];
+    $playDate    = $_POST['playdate'];
+    $startTime   = $_POST['starttime'];
+    $endTime     = $_POST['endtime'];
+    $fee         = $_POST['fee'];
+    $capacity    = $_POST['playercapacity'];
+
+    $sql1 = "SELECT * FROM dbo.Courts
+             WHERE courtname = '$courtName' AND city = '$city' AND HostEmail = '$hostEmail' AND availability = 'Available'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $COURT = sqlsrv_fetch_array($ans1);
+
+    $imagePath = "";
+    $uploadMessage = "";
+    if ($_FILES['openplay_image']['name'] != "") {
+        $destination = "images/openplay/";
+
+        $filename = "session_" . basename($_FILES['openplay_image']['name']);
+
+        $targetfilepath = $destination . $filename;
+
+        $allowfile = array('jpeg', 'png', 'jpg', 'gif', 'webp');
+
+        $filetype = pathinfo($targetfilepath, PATHINFO_EXTENSION);
+
+        if (in_array(strtolower($filetype), $allowfile)) {
+            $finalfolder = move_uploaded_file($_FILES['openplay_image']['tmp_name'], $targetfilepath);
+            if ($finalfolder) {
+                $imagePath = $targetfilepath;
+            } else {
+                $uploadMessage = "The image could not be saved. Check that the images/openplay folder exists.";
+            }
+        } else {
+            $uploadMessage = "Upload a JPG, PNG, GIF, or WebP image.";
+        }
+    }
+
+    if ($sessionName == "" || $courtName == "" || $city == "" || $playDate == "") {
+        $managerMessage = "Complete the open-play session details.";
+        $managerError = 1;
+    } else if ($startTime >= $endTime || $fee == "" || $fee < 0 || $capacity < 1) {
+        $managerMessage = "Check the session times, fee, and player capacity.";
+        $managerError = 1;
+    } else if ($COURT == null) {
+        $managerMessage = "Choose one of your available courts for this session.";
+        $managerError = 1;
+    } else if ($uploadMessage != "") {
+        $managerMessage = $uploadMessage;
+        $managerError = 1;
+    } else {
+        $sql = "INSERT INTO dbo.HostOpenPlaySessions
+                (HostEmail, SessionName, CourtName, City, PlayDate, StartTime, EndTime, Fee, PlayerCapacity, ImagePath)
+                VALUES ('$hostEmail', '$sessionName', '$courtName', '$city', '$playDate', '$startTime', '$endTime',
+                        '$fee', '$capacity', '$imagePath')";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $managerMessage = "The open-play session was created. Submit the form again to add another.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
+        }
+    }
+}
+
+else if ($managerAction == "update_openplay") {
+    $sessionID   = $_POST['sessionid'];
+    $sessionName = $_POST['sessionname'];
+    $playDate    = $_POST['playdate'];
+    $startTime   = $_POST['starttime'];
+    $endTime     = $_POST['endtime'];
+    $fee         = $_POST['fee'];
+    $capacity    = $_POST['playercapacity'];
+    $isActive    = $_POST['isactive'];
+
+    $imagePath = "";
+    $uploadMessage = "";
+    if ($_FILES['openplay_image']['name'] != "") {
+        $destination = "images/openplay/";
+
+        $filename = "session" . $sessionID . "_" . basename($_FILES['openplay_image']['name']);
+
+        $targetfilepath = $destination . $filename;
+
+        $allowfile = array('jpeg', 'png', 'jpg', 'gif', 'webp');
+
+        $filetype = pathinfo($targetfilepath, PATHINFO_EXTENSION);
+
+        if (in_array(strtolower($filetype), $allowfile)) {
+            $finalfolder = move_uploaded_file($_FILES['openplay_image']['tmp_name'], $targetfilepath);
+            if ($finalfolder) {
+                $imagePath = $targetfilepath;
+            } else {
+                $uploadMessage = "The image could not be saved. Check that the images/openplay folder exists.";
+            }
+        } else {
+            $uploadMessage = "Upload a JPG, PNG, GIF, or WebP image.";
+        }
+    }
+
+    if ($sessionName == "" || $playDate == "") {
+        $managerMessage = "Enter the session name, date, and a valid session.";
+        $managerError = 1;
+    } else if ($startTime >= $endTime || $fee == "" || $fee < 0 || $capacity < 1) {
+        $managerMessage = "Check the session times, fee, and player capacity.";
+        $managerError = 1;
+    } else if ($isActive != "0" && $isActive != "1") {
+        $managerMessage = "Choose whether the session is active or paused.";
+        $managerError = 1;
+    } else if ($uploadMessage != "") {
+        $managerMessage = $uploadMessage;
+        $managerError = 1;
+    } else {
+        if ($imagePath == "") {
+            $imagevalue = "ImagePath";
+        } else {
+            $imagevalue = "'$imagePath'";
+        }
+
+        $sql = "UPDATE dbo.HostOpenPlaySessions
+                SET SessionName = '$sessionName', PlayDate = '$playDate', StartTime = '$startTime', EndTime = '$endTime',
+                    Fee = '$fee', PlayerCapacity = '$capacity', ImagePath = $imagevalue, IsActive = '$isActive'
+                WHERE SessionID = '$sessionID' AND HostEmail = '$hostEmail'";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $managerMessage = "The open-play session was updated.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
+        }
+    }
+}
+
+else if ($managerAction == "delete_openplay") {
+    $sessionID = $_POST['sessionid'];
+
+    $sql1 = "SELECT COUNT(OpenPlayBookingID) AS bookings FROM dbo.OpenPlayBookings WHERE SessionID = '$sessionID'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $BookingsArray = sqlsrv_fetch_array($ans1);
+    $bookings = $BookingsArray['bookings'];
+
+    if ($bookings > 0) {
+        $managerMessage = "The session could not be deleted because it already has player bookings. Set it to Paused instead.";
+        $managerError = 1;
+    } else {
+        $sql = "DELETE FROM dbo.HostOpenPlaySessions WHERE SessionID = '$sessionID' AND HostEmail = '$hostEmail'";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $managerMessage = "The open-play session was deleted.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
+        }
+    }
+}
+
+else if ($managerAction == "block_hours") {
+    $courtName = $_POST['courtname'];
+    $city      = $_POST['city'];
+    $blockDate = $_POST['blockdate'];
+    $startTime = $_POST['starttime'];
+    $reason    = $_POST['blockreason'];
+
+    $sql1 = "SELECT *,
+                    DATEPART(HOUR, opening_time) AS OPENHOUR,
+                    DATEPART(MINUTE, opening_time) AS OPENMINUTE,
+                    DATEPART(HOUR, closing_time) AS CLOSEHOUR,
+                    DATEPART(MINUTE, closing_time) AS CLOSEMINUTE
              FROM dbo.Courts
-             WHERE HostEmail = " . sqlText($hostEmail) . "
-             ORDER BY courtname";
+             WHERE courtname = '$courtName' AND city = '$city' AND HostEmail = '$hostEmail'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $COURT = sqlsrv_fetch_array($ans1);
 
-$courtResult = sqlsrv_query($conn, $courtSQL);
-
-if ($courtResult === false) {
-    die(print_r(sqlsrv_errors(), true));
-}
-
-while ($court = sqlsrv_fetch_array($courtResult, SQLSRV_FETCH_ASSOC)) {
-    $courtRows[] = $court;
-}
-
-/* Load all open-play sessions belonging to this host. */
-$sessionRows = [];
-
-$sessionSQL = "SELECT SessionID, SessionName, CourtName, City,
-                      CONVERT(VARCHAR(10), PlayDate, 23) AS PlayDateText,
-                      CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
-                      CONVERT(VARCHAR(5), EndTime, 108) AS EndTimeText,
-                      Fee, PlayerCapacity, ImagePath, IsActive
-               FROM dbo.HostOpenPlaySessions
-               WHERE HostEmail = " . sqlText($hostEmail) . "
-               ORDER BY PlayDate DESC, StartTime";
-
-$sessionResult = sqlsrv_query($conn, $sessionSQL);
-
-if ($sessionResult === false) {
-    die(print_r(sqlsrv_errors(), true));
-}
-
-while ($session = sqlsrv_fetch_array($sessionResult, SQLSRV_FETCH_ASSOC)) {
-    $sessionRows[] = $session;
-}
-
-/* Load the roster and reserved slot count for each session. */
-$openPlayRosterBySession = [];
-$openPlaySlotCountBySession = [];
-$openPlayRosterError = false;
-
-$rosterSQL = "SELECT b.SessionID, b.PlayerName, b.PlayerEmail,
-                     COUNT(*) AS SlotsReserved,
-                     MIN(b.CreatedAt) AS JoinedAt
-              FROM dbo.OpenPlayBookings AS b
-              INNER JOIN dbo.HostOpenPlaySessions AS s
-                  ON b.SessionID = s.SessionID
-              WHERE s.HostEmail = " . sqlText($hostEmail) . "
-                AND b.BookingStatus <> 'Cancelled'
-              GROUP BY b.SessionID, b.PlayerName, b.PlayerEmail
-              ORDER BY b.SessionID, b.PlayerName";
-
-$rosterResult = sqlsrv_query($conn, $rosterSQL);
-
-if ($rosterResult === false) {
-    $openPlayRosterError = true;
-} else {
-    while ($roster = sqlsrv_fetch_array($rosterResult, SQLSRV_FETCH_ASSOC)) {
-        $rosterSessionID = (int)$roster["SessionID"];
-        $reservedSlots = (int)$roster["SlotsReserved"];
-
-        if (!isset($openPlayRosterBySession[$rosterSessionID])) {
-            $openPlayRosterBySession[$rosterSessionID] = [];
-            $openPlaySlotCountBySession[$rosterSessionID] = 0;
+    $matchingEndTime = "";
+    if ($COURT != null) {
+        if ($COURT['opening_time'] != null && $COURT['closing_time'] != null) {
+            $closeminutes = $COURT['CLOSEHOUR'] * 60 + $COURT['CLOSEMINUTE'];
+            $hour = $COURT['OPENHOUR'];
+            $minute = $COURT['OPENMINUTE'];
+            while (($hour + 1) * 60 + $minute <= $closeminutes) {
+                $hourtext = $hour;
+                if ($hour < 10) {
+                    $hourtext = "0" . $hour;
+                }
+                $endhourtext = $hour + 1;
+                if ($hour + 1 < 10) {
+                    $endhourtext = "0" . ($hour + 1);
+                }
+                $minutetext = $minute;
+                if ($minute < 10) {
+                    $minutetext = "0" . $minute;
+                }
+                if ($hourtext . ":" . $minutetext == $startTime) {
+                    $matchingEndTime = $endhourtext . ":" . $minutetext;
+                }
+                $hour = $hour + 1;
+            }
         }
-
-        $openPlayRosterBySession[$rosterSessionID][] = $roster;
-        $openPlaySlotCountBySession[$rosterSessionID] += $reservedSlots;
     }
 
-    sqlsrv_free_stmt($rosterResult);
-}
-
-/* Load blocked hours for this host's courts. */
-$blockRows = [];
-
-$blockSQL = "SELECT BlockID, CourtName, City,
-                    CONVERT(VARCHAR(10), BlockDate, 23) AS BlockDateText,
-                    CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
-                    CONVERT(VARCHAR(5), EndTime, 108) AS EndTimeText,
-                    BlockReason
-             FROM dbo.CourtUnavailableHours
-             WHERE HostEmail = " . sqlText($hostEmail) . "
-             ORDER BY BlockDate DESC, StartTime";
-
-$blockResult = sqlsrv_query($conn, $blockSQL);
-
-if ($blockResult === false) {
-    die(print_r(sqlsrv_errors(), true));
-}
-
-while ($block = sqlsrv_fetch_array($blockResult, SQLSRV_FETCH_ASSOC)) {
-    $blockRows[] = $block;
-}
-
-/* Load recent court bookings for this host's listings. */
-$courtBookingRows = [];
-
-$courtBookingSQL = "SELECT TOP 20 b.CourtName, b.City, b.PlayerName, b.PlayerEmail,
-                           CONVERT(VARCHAR(10), b.BookingDate, 23) AS BookingDateText,
-                           CONVERT(VARCHAR(5), b.StartTime, 108) AS StartTimeText,
-                           b.HourlyRate
-                    FROM dbo.CourtBookings AS b
-                    INNER JOIN dbo.Courts AS c
-                        ON b.CourtName = c.courtname
-                       AND b.City = c.city
-                    WHERE c.HostEmail = " . sqlText($hostEmail) . "
-                    ORDER BY b.BookingDate DESC, b.StartTime DESC";
-
-$courtBookingResult = sqlsrv_query($conn, $courtBookingSQL);
-
-if ($courtBookingResult === false) {
-    die(print_r(sqlsrv_errors(), true));
-}
-
-while ($booking = sqlsrv_fetch_array($courtBookingResult, SQLSRV_FETCH_ASSOC)) {
-    $courtBookingRows[] = $booking;
-}
-
-/* Count active sessions for the dashboard summary card. */
-$activeSessionCount = 0;
-
-foreach ($sessionRows as $session) {
-    if ((int)$session["IsActive"] === 1) {
-        $activeSessionCount++;
+    if ($courtName == "" || $city == "" || $blockDate == "" || $startTime == "" || $reason == "") {
+        $managerMessage = "Choose a court, date, one-hour schedule time, and reason.";
+        $managerError = 1;
+    } else if ($COURT == null) {
+        $managerMessage = "That court is not assigned to your host account.";
+        $managerError = 1;
+    } else if ($matchingEndTime == "") {
+        $managerMessage = "Choose one of this court's available one-hour schedule slots.";
+        $managerError = 1;
+    } else {
+        $sql = "INSERT INTO dbo.CourtUnavailableHours
+                (HostEmail, CourtName, City, BlockDate, StartTime, EndTime, BlockReason)
+                VALUES ('$hostEmail', '$courtName', '$city', '$blockDate', '$startTime', '$matchingEndTime', '$reason')";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $managerMessage = "The one-hour court slot was marked unavailable.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
+        }
     }
 }
+
+else if ($managerAction == "remove_block") {
+    $blockID = $_POST['blockid'];
+
+    $sql = "DELETE FROM dbo.CourtUnavailableHours WHERE BlockID = '$blockID' AND HostEmail = '$hostEmail'";
+    $result = sqlsrv_query($conn, $sql);
+    if ($result) {
+        $managerMessage = "The unavailable-hours block was removed.";
+    } else {
+        die(print_r(sqlsrv_errors(), true));
+    }
+}
+
+$sqlCount1 = "SELECT COUNT(courtname) AS courtcount FROM dbo.Courts WHERE HostEmail = '$hostEmail'";
+$ansCount1 = sqlsrv_query($conn, $sqlCount1);
+$Count1Array = sqlsrv_fetch_array($ansCount1);
+$courtCount = $Count1Array['courtcount'];
+
+$sqlCount2 = "SELECT COUNT(SessionID) AS sessioncount FROM dbo.HostOpenPlaySessions WHERE HostEmail = '$hostEmail' AND IsActive = 1";
+$ansCount2 = sqlsrv_query($conn, $sqlCount2);
+$Count2Array = sqlsrv_fetch_array($ansCount2);
+$activeSessionCount = $Count2Array['sessioncount'];
+
+$sqlCount3 = "SELECT COUNT(CourtBookingID) AS bookingcount FROM dbo.CourtBookings
+              WHERE EXISTS (SELECT courtname FROM dbo.Courts
+                            WHERE courtname = CourtBookings.CourtName AND city = CourtBookings.City AND HostEmail = '$hostEmail')";
+$ansCount3 = sqlsrv_query($conn, $sqlCount3);
+$Count3Array = sqlsrv_fetch_array($ansCount3);
+$bookingCount = $Count3Array['bookingcount'];
+
+$sqlCourts = "SELECT *,
+                     CONVERT(VARCHAR(5), opening_time, 108) AS OpeningTimeText,
+                     CONVERT(VARCHAR(5), closing_time, 108) AS ClosingTimeText
+              FROM dbo.Courts WHERE HostEmail = '$hostEmail' ORDER BY courtname";
+$resultCourts = sqlsrv_query($conn, $sqlCourts);
+$resultCourts2 = sqlsrv_query($conn, $sqlCourts);
+
+$sqlSessions = "SELECT *,
+                       CONVERT(VARCHAR(10), PlayDate, 23) AS PlayDateText,
+                       CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
+                       CONVERT(VARCHAR(5), EndTime, 108) AS EndTimeText
+                FROM dbo.HostOpenPlaySessions WHERE HostEmail = '$hostEmail'
+                ORDER BY PlayDate DESC, StartTime";
+$resultSessions = sqlsrv_query($conn, $sqlSessions);
+
+$sqlBlocks = "SELECT *,
+                     CONVERT(VARCHAR(10), BlockDate, 23) AS BlockDateText,
+                     CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
+                     CONVERT(VARCHAR(5), EndTime, 108) AS EndTimeText
+              FROM dbo.CourtUnavailableHours WHERE HostEmail = '$hostEmail'
+              ORDER BY BlockDate DESC, StartTime";
+$resultBlocks = sqlsrv_query($conn, $sqlBlocks);
+
+$sqlBookings = "SELECT *,
+                       CONVERT(VARCHAR(10), BookingDate, 23) AS BookingDateText,
+                       CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText
+                FROM dbo.CourtBookings
+                WHERE EXISTS (SELECT courtname FROM dbo.Courts
+                              WHERE courtname = CourtBookings.CourtName AND city = CourtBookings.City AND HostEmail = '$hostEmail')
+                ORDER BY BookingDate DESC, StartTime DESC";
+$resultBookings = sqlsrv_query($conn, $sqlBookings);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -840,47 +501,61 @@ foreach ($sessionRows as $session) {
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+    <link rel="stylesheet" href="forms.css">
     <link rel="stylesheet" href="manager.css">
 </head>
 <body>
     <header class="manager-header sticky-top">
-        <a class="manager-brand" href="main.html" aria-label="Paddle Petal home">
-            <img src="images/logo.png" alt="Paddle Petal logo">
-            <strong>Paddle Petal</strong>
-        </a>
+    <a class="manager-brand" href="main.html" aria-label="Paddle Petal home">
+        <img src="images/logo.png" alt="Paddle Petal logo">
+        <strong>Paddle Petal</strong>
+    </a>
 
-        <nav class="manager-nav nav" aria-label="Manager dashboard">
-            <a class="nav-link" href="#overview">Overview</a>
-            <a class="nav-link" href="#court-rentals">Court rentals</a>
-            <a class="nav-link" href="#open-play">Open play</a>
-            <a class="nav-link" href="#unavailable-hours">Unavailable hours</a>
-            <a class="nav-link" href="#bookings">Bookings</a>
-            <a class="nav-link" href="court.php">All courts</a>
-        </nav>
+    <nav class="manager-nav nav" aria-label="Manager dashboard">
+        <a class="nav-link" href="#overview">Overview</a>
+        <a class="nav-link" href="#court-rentals">Court rentals</a>
+        <a class="nav-link" href="#open-play">Open play</a>
+        <a class="nav-link" href="#unavailable-hours">Unavailable hours</a>
+        <a class="nav-link" href="#bookings">Bookings</a>
+        <form class="link-form" action="court.php" method="POST">
+            <?php echo $hidden; ?>
+            <input type="hidden" name="searchcourts" value="">
+            <button class="nav-link link-button" type="submit">All courts</button>
+        </form>
+    </nav>
 
-        <p class="manager-account">
-            <i class="fa-regular fa-user" aria-hidden="true"></i>
-            <?php echo htmlspecialchars($hostName, ENT_QUOTES, "UTF-8"); ?>
-            <a class="btn btn-outline-primary btn-sm" href="logout.php">Log out</a>
-        </p>
-    </header>
+    <div class="manager-account">
+        <form class="link-form" action="host-profile.php" method="POST">
+            <?php echo $hidden; ?>
+            <button class="link-button" type="submit" aria-label="Edit host profile" style="display:inline-flex; align-items:center; gap:8px; color:inherit; text-decoration:none;">
+                <?php if ($hostPicture != null && $hostPicture != "") { ?>
+                    <img src="<?php echo $hostPicture; ?>" alt="Host profile" style="width:34px; height:34px; border-radius:50%; object-fit:cover;">
+                <?php } else { ?>
+                    <i class="fa-regular fa-user" aria-hidden="true"></i>
+                <?php } ?>
+                <span><?php echo $hostName; ?></span>
+            </button>
+        </form>
+        <form class="link-form" action="host-profile.php" method="POST">
+            <?php echo $hidden; ?>
+            <button class="btn btn-outline-primary btn-sm" type="submit">Edit profile</button>
+        </form>
+        <a class="btn btn-outline-primary btn-sm" href="logout.php">Log out</a>
+    </div>
+</header>
 
     <main class="manager-page">
-        <?php if ($managerMessage !== "") { ?>
-            <?php if ($managerError) { ?>
-                <section class="alert alert-danger" role="alert">
-                    <?php echo htmlspecialchars($managerMessage, ENT_QUOTES, "UTF-8"); ?>
-                </section>
+        <?php if ($managerMessage != "") { ?>
+            <?php if ($managerError == 1) { ?>
+                <section class="alert alert-danger" role="alert"><?php echo $managerMessage; ?></section>
             <?php } else { ?>
-                <section class="alert alert-success" role="status">
-                    <?php echo htmlspecialchars($managerMessage, ENT_QUOTES, "UTF-8"); ?>
-                </section>
+                <section class="alert alert-success" role="status"><?php echo $managerMessage; ?></section>
             <?php } ?>
         <?php } ?>
 
         <section class="manager-welcome" id="overview">
             <p class="manager-eyebrow">PADDLE PETAL FOR HOSTS</p>
-            <h1>Welcome, <?php echo htmlspecialchars($hostFirstName, ENT_QUOTES, "UTF-8"); ?>.</h1>
+            <h1>Welcome, <?php echo $hostFirstName; ?>.</h1>
             <p>Manage your pickleball courts, open-play sessions, unavailable hours, and bookings.</p>
         </section>
 
@@ -889,7 +564,7 @@ foreach ($sessionRows as $session) {
                 <article class="card manager-stat-card h-100">
                     <section class="card-body">
                         <p class="manager-stat-label">Court rentals</p>
-                        <p class="manager-stat-number"><?php echo count($courtRows); ?></p>
+                        <p class="manager-stat-number"><?php echo $courtCount; ?></p>
                         <p class="manager-stat-note">Court listings assigned to your account</p>
                     </section>
                 </article>
@@ -909,8 +584,8 @@ foreach ($sessionRows as $session) {
                 <article class="card manager-stat-card h-100">
                     <section class="card-body">
                         <p class="manager-stat-label">Court bookings</p>
-                        <p class="manager-stat-number"><?php echo count($courtBookingRows); ?></p>
-                        <p class="manager-stat-note">Recent bookings for your courts</p>
+                        <p class="manager-stat-number"><?php echo $bookingCount; ?></p>
+                        <p class="manager-stat-note">Bookings for your courts</p>
                     </section>
                 </article>
             </section>
@@ -929,6 +604,7 @@ foreach ($sessionRows as $session) {
                 <h3>Add a court rental</h3>
 
                 <form class="manager-form-grid" action="manager.php#court-rentals" method="POST" enctype="multipart/form-data">
+                    <?php echo $hidden; ?>
                     <input type="hidden" name="manager_action" value="create_court">
 
                     <label>
@@ -947,8 +623,9 @@ foreach ($sessionRows as $session) {
                     </label>
 
                     <label>
-                        Available slots per time
-                        <input name="guest_capacity" type="number" min="1" step="1" required>
+                        Booking capacity
+                        <input name="guest_capacity" type="number" min="1" max="1" value="1" readonly required>
+                        <small>One booking slot is available per hour.</small>
                     </label>
 
                     <label>
@@ -964,7 +641,7 @@ foreach ($sessionRows as $session) {
                     <label class="manager-field-wide">
                         Court image
                         <input name="court_image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" required>
-                        <small>JPG, PNG, GIF, or WebP; maximum 5 MB.</small>
+                        <small>JPG, PNG, GIF, or WebP.</small>
                     </label>
 
                     <button class="manager-button manager-field-wide" type="submit">
@@ -979,146 +656,147 @@ foreach ($sessionRows as $session) {
             </section>
 
             <section class="manager-court-list">
-                <?php if (count($courtRows) > 0) { ?>
-                    <?php foreach ($courtRows as $court) { ?>
-                        <?php
-                        $currentCourtImage = trim((string)readValue($court, "image_path"));
-                        $courtTitle = (string)readValue($court, "courtname");
-                        $courtCity = (string)readValue($court, "city");
-                        $courtPrice = (float)readValue($court, "price", 0);
-                        $courtCapacity = (int)readValue($court, "guest_capacity", 0);
-                        $courtAvailability = (string)readValue($court, "availability", "Unavailable");
-                        ?>
+                <?php
+                $courtsfound = 0;
+                while ($court = sqlsrv_fetch_array($resultCourts)) {
+                    $courtsfound = $courtsfound + 1;
+                    $courtTitle = $court['courtname'];
+                    $courtCity = $court['city'];
+                    $courtPrice = $court['price'];
+                    $courtAvailability = $court['availability'];
+                    $currentCourtImage = $court['image_path'];
 
-                        <article class="manager-listing-card">
-                            <header class="manager-listing-heading">
-                                <section>
-                                    <h3><?php echo htmlspecialchars($courtTitle, ENT_QUOTES, "UTF-8"); ?></h3>
-                                    <p><?php echo htmlspecialchars($courtCity, ENT_QUOTES, "UTF-8"); ?></p>
+                    $hoursText = "Not set";
+                    if ($court['OpeningTimeText'] != null && $court['ClosingTimeText'] != null) {
+                        $hoursText = $court['OpeningTimeText'] . "&ndash;" . $court['ClosingTimeText'];
+                    }
+
+                    $availableSelected = "";
+                    $unavailableSelected = "";
+                    if ($courtAvailability == "Available") {
+                        $availableSelected = "selected";
+                    } else {
+                        $unavailableSelected = "selected";
+                    }
+
+                    if ($currentCourtImage != null && $currentCourtImage != "") {
+                        $previewImage = '<img src="' . $currentCourtImage . '" alt="' . $courtTitle . '" data-preview-image>
+                                         <div class="manager-preview-placeholder" data-preview-placeholder hidden>Court photo preview</div>';
+                    } else {
+                        $previewImage = '<img src="" alt="' . $courtTitle . '" data-preview-image hidden>
+                                         <div class="manager-preview-placeholder" data-preview-placeholder>Choose a court photo to preview it</div>';
+                    }
+                ?>
+                    <article class="manager-listing-card">
+                        <header class="manager-listing-heading">
+                            <section>
+                                <h3><?php echo $courtTitle; ?></h3>
+                                <p><?php echo $courtCity; ?></p>
+                                <p>Operating hours: <?php echo $hoursText; ?></p>
+                            </section>
+
+                            <p class="manager-status"><?php echo $courtAvailability; ?></p>
+                        </header>
+
+                        <form class="manager-court-editor" action="manager.php#court-rentals" method="POST" enctype="multipart/form-data">
+                            <?php echo $hidden; ?>
+                            <input type="hidden" name="manager_action" value="update_court">
+                            <input type="hidden" name="courtname" value="<?php echo $courtTitle; ?>">
+                            <input type="hidden" name="city" value="<?php echo $courtCity; ?>">
+
+                            <section class="manager-court-fields manager-form-grid">
+                                <label>
+                                    Price per hour
+                                    <input name="price" type="number" min="0" step="0.01" value="<?php echo $courtPrice; ?>" data-preview-price required>
+                                </label>
+
+                                <label>
+                                    Booking capacity
+                                    <input name="guest_capacity" type="number" min="1" max="1" value="1" readonly data-preview-capacity required>
+                                    <small>One booking slot is available per hour.</small>
+                                </label>
+
+                                <label>
+                                    Opening time
+                                    <input name="opening_time" type="time" value="<?php echo $court['OpeningTimeText']; ?>" required>
+                                </label>
+
+                                <label>
+                                    Closing time
+                                    <input name="closing_time" type="time" value="<?php echo $court['ClosingTimeText']; ?>" required>
+                                </label>
+
+                                <label>
+                                    Listing status
+                                    <select name="availability" data-preview-status-select required>
+                                        <option value="Available" <?php echo $availableSelected; ?>>Available</option>
+                                        <option value="Unavailable" <?php echo $unavailableSelected; ?>>Unavailable</option>
+                                    </select>
+                                </label>
+
+                                <label class="manager-image-upload-field">
+                                    Court photo
+                                    <span class="manager-image-upload-button">
+                                        <i class="fa-solid fa-camera" aria-hidden="true"></i>
+                                        Change image
+                                    </span>
+                                    <input class="manager-image-input" name="court_image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" data-preview-file>
+                                    <small class="manager-image-filename" data-image-filename>No new image selected. The current photo will be kept.</small>
+                                    <small>JPG, PNG, GIF, or WebP.</small>
+                                </label>
+
+                                <button class="manager-button manager-field-wide" type="submit">
+                                    Save court changes
+                                </button>
+                            </section>
+
+                            <aside class="manager-booking-preview" aria-label="Court card preview">
+                                <header class="manager-preview-heading">
+                                    <strong>Court booking preview</strong>
+                                    <span class="manager-status" data-preview-status><?php echo $courtAvailability; ?></span>
+                                </header>
+
+                                <div class="manager-preview-image">
+                                    <?php echo $previewImage; ?>
+                                </div>
+
+                                <section class="manager-preview-details">
+                                    <h4><?php echo $courtTitle; ?></h4>
                                     <p>
-                                        Operating hours:
-                                        <?php
-                                        if (
-                                            $court["OpeningTimeText"] !== "" &&
-                                            $court["ClosingTimeText"] !== ""
-                                        ) {
-                                            echo htmlspecialchars($court["OpeningTimeText"], ENT_QUOTES, "UTF-8") .
-                                                "–" .
-                                                htmlspecialchars($court["ClosingTimeText"], ENT_QUOTES, "UTF-8");
-                                        } else {
-                                            echo "Not set";
-                                        }
-                                        ?>
+                                        <span><?php echo $courtCity; ?></span>
+                                        &middot;
+                                        <span data-preview-capacity>1</span>
+                                        slot per hour
+                                    </p>
+                                    <p class="manager-preview-price">
+                                        Starts at
+                                        <strong data-preview-price>&#8369;<?php echo $courtPrice; ?> / hr</strong>
+                                    </p>
+                                    <p class="manager-preview-availability">
+                                        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                                        <span data-preview-status-text><?php echo $courtAvailability; ?></span>
                                     </p>
                                 </section>
+                            </aside>
+                        </form>
 
-                                <p class="manager-status">
-                                    <?php echo htmlspecialchars($courtAvailability, ENT_QUOTES, "UTF-8"); ?>
-                                </p>
-                            </header>
-
-                            <form class="manager-court-editor" action="manager.php#court-rentals" method="POST" enctype="multipart/form-data">
-                                <input type="hidden" name="manager_action" value="update_court">
-                                <input type="hidden" name="courtname" value="<?php echo htmlspecialchars($courtTitle, ENT_QUOTES, "UTF-8"); ?>">
-                                <input type="hidden" name="city" value="<?php echo htmlspecialchars($courtCity, ENT_QUOTES, "UTF-8"); ?>">
-
-                                <section class="manager-court-fields manager-form-grid">
-                                    <label>
-                                        Price per hour
-                                        <input name="price" type="number" min="0" step="0.01" value="<?php echo htmlspecialchars((string)$courtPrice, ENT_QUOTES, "UTF-8"); ?>" data-preview-price required>
-                                    </label>
-
-                                    <label>
-                                        Slots per time
-                                        <input name="guest_capacity" type="number" min="1" step="1" value="<?php echo $courtCapacity; ?>" data-preview-capacity required>
-                                    </label>
-
-                                    <label>
-                                        Opening time
-                                        <input name="opening_time" type="time" value="<?php echo htmlspecialchars((string)$court["OpeningTimeText"], ENT_QUOTES, "UTF-8"); ?>" required>
-                                    </label>
-
-                                    <label>
-                                        Closing time
-                                        <input name="closing_time" type="time" value="<?php echo htmlspecialchars((string)$court["ClosingTimeText"], ENT_QUOTES, "UTF-8"); ?>" required>
-                                    </label>
-
-                                    <label>
-                                        Listing status
-                                        <select name="availability" data-preview-status-select required>
-                                            <option value="Available" <?php if ($courtAvailability === "Available") { echo "selected"; } ?>>Available</option>
-                                            <option value="Unavailable" <?php if ($courtAvailability === "Unavailable") { echo "selected"; } ?>>Unavailable</option>
-                                        </select>
-                                    </label>
-
-                                    <label class="manager-image-upload-field">
-                                        Court photo
-                                        <span class="manager-image-upload-button">
-                                            <i class="fa-solid fa-camera" aria-hidden="true"></i>
-                                            Change image
-                                        </span>
-                                        <input class="manager-image-input" name="court_image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" data-preview-file>
-                                        <small class="manager-image-filename" data-image-filename>No new image selected. The current photo will be kept.</small>
-                                        <small>JPG, PNG, GIF, or WebP; maximum 5 MB.</small>
-                                    </label>
-
-                                    <button class="manager-button manager-field-wide" type="submit">
-                                        Save court changes
-                                    </button>
-                                </section>
-
-                                <aside class="manager-booking-preview" aria-label="Court card preview">
-                                    <header class="manager-preview-heading">
-                                        <strong>Court booking preview</strong>
-                                        <span class="manager-status" data-preview-status>
-                                            <?php echo htmlspecialchars($courtAvailability, ENT_QUOTES, "UTF-8"); ?>
-                                        </span>
-                                    </header>
-
-                                    <div class="manager-preview-image">
-                                        <?php if ($currentCourtImage !== "") { ?>
-                                            <img src="<?php echo htmlspecialchars($currentCourtImage, ENT_QUOTES, "UTF-8"); ?>" alt="<?php echo htmlspecialchars($courtTitle, ENT_QUOTES, "UTF-8"); ?>" data-preview-image>
-                                            <div class="manager-preview-placeholder" data-preview-placeholder hidden>Court photo preview</div>
-                                        <?php } else { ?>
-                                            <img src="" alt="<?php echo htmlspecialchars($courtTitle, ENT_QUOTES, "UTF-8"); ?>" data-preview-image hidden>
-                                            <div class="manager-preview-placeholder" data-preview-placeholder>Choose a court photo to preview it</div>
-                                        <?php } ?>
-                                    </div>
-
-                                    <section class="manager-preview-details">
-                                        <h4><?php echo htmlspecialchars($courtTitle, ENT_QUOTES, "UTF-8"); ?></h4>
-                                        <p>
-                                            <span><?php echo htmlspecialchars($courtCity, ENT_QUOTES, "UTF-8"); ?></span>
-                                            ·
-                                            <span data-preview-capacity><?php echo $courtCapacity; ?></span>
-                                            slots
-                                        </p>
-                                        <p class="manager-preview-price">
-                                            Starts at
-                                            <strong data-preview-price>₱<?php echo number_format($courtPrice, 2); ?> / hr</strong>
-                                        </p>
-                                        <p class="manager-preview-availability">
-                                            <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-                                            <span data-preview-status-text><?php echo htmlspecialchars($courtAvailability, ENT_QUOTES, "UTF-8"); ?></span>
-                                        </p>
-                                    </section>
-                                </aside>
-                            </form>
-
-                            <form action="manager.php#court-rentals" method="POST" onsubmit="return confirm('Delete this court listing? Courts with booking history cannot be deleted.');">
-                                <input type="hidden" name="manager_action" value="delete_court">
-                                <input type="hidden" name="courtname" value="<?php echo htmlspecialchars($courtTitle, ENT_QUOTES, "UTF-8"); ?>">
-                                <input type="hidden" name="city" value="<?php echo htmlspecialchars($courtCity, ENT_QUOTES, "UTF-8"); ?>">
-                                <button class="manager-remove-button" type="submit">Delete court</button>
-                            </form>
-                        </article>
-                    <?php } ?>
-                <?php } else { ?>
-                    <section class="manager-empty-state">
-                        <h3>No court rentals assigned yet</h3>
-                        <p>Add a listing above, or assign an existing court to your host email in the database.</p>
-                    </section>
-                <?php } ?>
+                        <form action="manager.php#court-rentals" method="POST" onsubmit="return confirm('Delete this court listing? Courts with booking history cannot be deleted.');">
+                            <?php echo $hidden; ?>
+                            <input type="hidden" name="manager_action" value="delete_court">
+                            <input type="hidden" name="courtname" value="<?php echo $courtTitle; ?>">
+                            <input type="hidden" name="city" value="<?php echo $courtCity; ?>">
+                            <button class="manager-remove-button" type="submit">Delete court</button>
+                        </form>
+                    </article>
+                <?php
+                }
+                if ($courtsfound == 0) {
+                    echo '<section class="manager-empty-state">
+                            <h3>No court rentals assigned yet</h3>
+                            <p>Add a listing above, or assign an existing court to your host email in the database.</p>
+                          </section>';
+                }
+                ?>
             </section>
         </section>
 
@@ -1136,6 +814,7 @@ foreach ($sessionRows as $session) {
                 <p class="text-secondary">Submit this form again whenever you want to add another session. Each session is saved separately and appears below.</p>
 
                 <form class="manager-form-grid manager-session-image-editor" action="manager.php#open-play" method="POST" enctype="multipart/form-data">
+                    <?php echo $hidden; ?>
                     <input type="hidden" name="manager_action" value="create_openplay">
 
                     <label>
@@ -1191,7 +870,7 @@ foreach ($sessionRows as $session) {
                         </span>
                         <input class="manager-image-input" name="openplay_image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" data-session-image-file>
                         <small data-session-image-filename>No image selected yet.</small>
-                        <small>JPG, PNG, GIF, or WebP; maximum 5 MB.</small>
+                        <small>JPG, PNG, GIF, or WebP.</small>
                     </label>
 
                     <button class="manager-button manager-field-wide" type="submit">
@@ -1206,175 +885,180 @@ foreach ($sessionRows as $session) {
             </section>
 
             <section class="manager-session-list">
-                <?php if (count($sessionRows) > 0) { ?>
-                    <?php foreach ($sessionRows as $session) { ?>
-                        <?php
-                        $sessionID = (int)$session["SessionID"];
-                        $sessionRoster = readValue($openPlayRosterBySession, $sessionID, []);
-                        $sessionReservedSlots = (int)readValue($openPlaySlotCountBySession, $sessionID, 0);
-                        $sessionImagePath = trim((string)readValue($session, "ImagePath"));
-                        ?>
+                <?php
+                $sessionsfound = 0;
+                while ($session = sqlsrv_fetch_array($resultSessions)) {
+                    $sessionsfound = $sessionsfound + 1;
+                    $sessionID = $session['SessionID'];
+                    $sessionImagePath = $session['ImagePath'];
 
-                        <article class="manager-listing-card">
-                            <header class="manager-listing-heading">
-                                <section>
-                                    <h3><?php echo htmlspecialchars($session["SessionName"], ENT_QUOTES, "UTF-8"); ?></h3>
-                                    <p>
-                                        <?php echo htmlspecialchars($session["CourtName"], ENT_QUOTES, "UTF-8"); ?>,
-                                        <?php echo htmlspecialchars($session["City"], ENT_QUOTES, "UTF-8"); ?>
-                                    </p>
-                                </section>
+                    $sqlSlots = "SELECT COUNT(OpenPlayBookingID) AS reserved FROM dbo.OpenPlayBookings
+                                 WHERE SessionID = '$sessionID' AND BookingStatus = 'Confirmed'";
+                    $ansSlots = sqlsrv_query($conn, $sqlSlots);
+                    $SlotsArray = sqlsrv_fetch_array($ansSlots);
+                    $sessionReservedSlots = $SlotsArray['reserved'];
 
-                                <p class="manager-status">
-                                    <?php echo (int)$session["IsActive"] === 1 ? "Active" : "Paused"; ?>
-                                </p>
-                            </header>
+                    $sqlRoster = "SELECT PlayerName, PlayerEmail,
+                                         COUNT(OpenPlayBookingID) AS SlotsReserved,
+                                         CONVERT(VARCHAR(16), MIN(CreatedAt), 120) AS JoinedAt
+                                  FROM dbo.OpenPlayBookings
+                                  WHERE SessionID = '$sessionID' AND BookingStatus = 'Confirmed'
+                                  GROUP BY PlayerName, PlayerEmail
+                                  ORDER BY PlayerName";
+                    $ansRoster = sqlsrv_query($conn, $sqlRoster);
+                    $rosterRows = "";
+                    $rosterCount = 0;
+                    while ($ROSTER = sqlsrv_fetch_array($ansRoster)) {
+                        $rosterCount = $rosterCount + 1;
+                        $rosterRows = $rosterRows . '<tr>
+                                <td>' . $ROSTER['PlayerName'] . '</td>
+                                <td>' . $ROSTER['PlayerEmail'] . '</td>
+                                <td>' . $ROSTER['SlotsReserved'] . '</td>
+                                <td>' . $ROSTER['JoinedAt'] . '</td>
+                            </tr>';
+                    }
 
-                            <p class="text-secondary">
-                                <?php echo htmlspecialchars($session["PlayDateText"], ENT_QUOTES, "UTF-8"); ?>
-                                ·
-                                <?php echo htmlspecialchars($session["StartTimeText"], ENT_QUOTES, "UTF-8"); ?>
-                                –<?php echo htmlspecialchars($session["EndTimeText"], ENT_QUOTES, "UTF-8"); ?>
-                            </p>
+                    $statusText = "Paused";
+                    $activeSelected = "";
+                    $pausedSelected = "selected";
+                    if ($session['IsActive'] == 1) {
+                        $statusText = "Active";
+                        $activeSelected = "selected";
+                        $pausedSelected = "";
+                    }
 
-                            <p class="manager-status">
-                                <?php echo $sessionReservedSlots; ?> /
-                                <?php echo (int)$session["PlayerCapacity"]; ?> slots reserved
-                            </p>
-
-                            <form class="manager-form-grid manager-session-image-editor" action="manager.php#open-play" method="POST" enctype="multipart/form-data">
-                                <input type="hidden" name="manager_action" value="update_openplay">
-                                <input type="hidden" name="sessionid" value="<?php echo $sessionID; ?>">
-
-                                <label class="manager-field-wide">
-                                    Session name
-                                    <input name="sessionname" type="text" value="<?php echo htmlspecialchars($session["SessionName"], ENT_QUOTES, "UTF-8"); ?>" required>
-                                </label>
-
-                                <label>
-                                    Date
-                                    <input name="playdate" type="date" value="<?php echo htmlspecialchars($session["PlayDateText"], ENT_QUOTES, "UTF-8"); ?>" required>
-                                </label>
-
-                                <label>
-                                    Start time
-                                    <input name="starttime" type="time" value="<?php echo htmlspecialchars($session["StartTimeText"], ENT_QUOTES, "UTF-8"); ?>" required>
-                                </label>
-
-                                <label>
-                                    End time
-                                    <input name="endtime" type="time" value="<?php echo htmlspecialchars($session["EndTimeText"], ENT_QUOTES, "UTF-8"); ?>" required>
-                                </label>
-
-                                <label>
-                                    Fee per player
-                                    <input name="fee" type="number" min="0" step="0.01" value="<?php echo htmlspecialchars((string)$session["Fee"], ENT_QUOTES, "UTF-8"); ?>" required>
-                                </label>
-
-                                <label>
-                                    Player capacity
-                                    <input name="playercapacity" type="number" min="1" step="1" value="<?php echo (int)$session["PlayerCapacity"]; ?>" required>
-                                </label>
-
-                                <label>
-                                    Session status
-                                    <select name="isactive" required>
-                                        <option value="1" <?php if ((int)$session["IsActive"] === 1) { echo "selected"; } ?>>Active</option>
-                                        <option value="0" <?php if ((int)$session["IsActive"] === 0) { echo "selected"; } ?>>Paused</option>
-                                    </select>
-                                </label>
-
-                                <figure class="manager-preview-image manager-field-wide mb-0">
-                                    <?php if ($sessionImagePath !== "") { ?>
-                                        <img src="<?php echo htmlspecialchars($sessionImagePath, ENT_QUOTES, "UTF-8"); ?>" alt="<?php echo htmlspecialchars($session["SessionName"], ENT_QUOTES, "UTF-8"); ?>" data-session-preview-image>
-                                        <div class="manager-preview-placeholder" data-session-preview-placeholder hidden>Select an image to preview it here</div>
-                                    <?php } else { ?>
-                                        <img src="" alt="Open-play image preview" data-session-preview-image hidden>
-                                        <div class="manager-preview-placeholder" data-session-preview-placeholder>Select an image to preview it here</div>
-                                    <?php } ?>
-                                </figure>
-
-                                <label class="manager-image-upload-field manager-field-wide">
-                                    Session image
-                                    <span class="manager-image-upload-button">
-                                        <i class="fa-solid fa-camera" aria-hidden="true"></i>
-                                        Change image
-                                    </span>
-                                    <input class="manager-image-input" name="openplay_image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" data-session-image-file>
-                                    <small data-session-image-filename>No new image selected. The current photo will be kept.</small>
-                                    <small>JPG, PNG, GIF, or WebP; maximum 5 MB.</small>
-                                </label>
-
-                                <button class="manager-button manager-field-wide" type="submit">
-                                    Save session changes
-                                </button>
-                            </form>
-
-                            <form action="manager.php#open-play" method="POST" onsubmit="return confirm('Delete this open-play session?');">
-                                <input type="hidden" name="manager_action" value="delete_openplay">
-                                <input type="hidden" name="sessionid" value="<?php echo $sessionID; ?>">
-                                <button class="manager-remove-button" type="submit">Delete session</button>
-                            </form>
-
-                            <section class="mt-4">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                    <h4 class="h5 fw-bold mb-0">Player roster</h4>
-                                    <span class="manager-status"><?php echo count($sessionRoster); ?> players</span>
-                                </div>
-
-                                <?php if ($openPlayRosterError) { ?>
-                                    <p class="text-danger mt-3 mb-0">
-                                        The roster could not be loaded. Confirm that OpenPlayBookings has a SessionID column.
-                                    </p>
-                                <?php } elseif (count($sessionRoster) === 0) { ?>
-                                    <p class="text-secondary mt-3 mb-0">No players have joined this session yet.</p>
-                                <?php } else { ?>
-                                    <div class="table-responsive mt-3">
-                                        <table class="table table-sm align-middle mb-0">
-                                            <thead>
-                                                <tr>
-                                                    <th scope="col">Player</th>
-                                                    <th scope="col">Email</th>
-                                                    <th scope="col">Slots</th>
-                                                    <th scope="col">Joined</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <?php foreach ($sessionRoster as $rosterPlayer) { ?>
-                                                    <?php
-                                                    $joinedValue = $rosterPlayer["JoinedAt"];
-                                                    $joinedText = "";
-
-                                                    if ($joinedValue instanceof DateTimeInterface) {
-                                                        $joinedText = $joinedValue->format("M j, Y g:i A");
-                                                    } elseif (!empty($joinedValue)) {
-                                                        $joinedTimestamp = strtotime((string)$joinedValue);
-
-                                                        if ($joinedTimestamp !== false) {
-                                                            $joinedText = date("M j, Y g:i A", $joinedTimestamp);
-                                                        }
-                                                    }
-                                                    ?>
-                                                    <tr>
-                                                        <td><?php echo htmlspecialchars($rosterPlayer["PlayerName"], ENT_QUOTES, "UTF-8"); ?></td>
-                                                        <td><?php echo htmlspecialchars($rosterPlayer["PlayerEmail"], ENT_QUOTES, "UTF-8"); ?></td>
-                                                        <td><?php echo (int)$rosterPlayer["SlotsReserved"]; ?></td>
-                                                        <td><?php echo htmlspecialchars($joinedText, ENT_QUOTES, "UTF-8"); ?></td>
-                                                    </tr>
-                                                <?php } ?>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                <?php } ?>
+                    if ($sessionImagePath != null && $sessionImagePath != "") {
+                        $previewImage = '<img src="' . $sessionImagePath . '" alt="' . $session['SessionName'] . '" data-session-preview-image>
+                                         <div class="manager-preview-placeholder" data-session-preview-placeholder hidden>Select an image to preview it here</div>';
+                    } else {
+                        $previewImage = '<img src="" alt="Open-play image preview" data-session-preview-image hidden>
+                                         <div class="manager-preview-placeholder" data-session-preview-placeholder>Select an image to preview it here</div>';
+                    }
+                ?>
+                    <article class="manager-listing-card">
+                        <header class="manager-listing-heading">
+                            <section>
+                                <h3><?php echo $session['SessionName']; ?></h3>
+                                <p><?php echo $session['CourtName'] . ", " . $session['City']; ?></p>
                             </section>
-                        </article>
-                    <?php } ?>
-                <?php } else { ?>
-                    <section class="manager-empty-state">
-                        <h3>No open-play sessions yet</h3>
-                        <p>Use the form above to create one. Submit it again to add more sessions.</p>
-                    </section>
-                <?php } ?>
+
+                            <p class="manager-status"><?php echo $statusText; ?></p>
+                        </header>
+
+                        <p class="text-secondary">
+                            <?php echo $session['PlayDateText'] . " &middot; " . $session['StartTimeText'] . "&ndash;" . $session['EndTimeText']; ?>
+                        </p>
+
+                        <p class="manager-status">
+                            <?php echo $sessionReservedSlots . " / " . $session['PlayerCapacity']; ?> slots reserved
+                        </p>
+
+                        <form class="manager-form-grid manager-session-image-editor" action="manager.php#open-play" method="POST" enctype="multipart/form-data">
+                            <?php echo $hidden; ?>
+                            <input type="hidden" name="manager_action" value="update_openplay">
+                            <input type="hidden" name="sessionid" value="<?php echo $sessionID; ?>">
+
+                            <label class="manager-field-wide">
+                                Session name
+                                <input name="sessionname" type="text" value="<?php echo $session['SessionName']; ?>" required>
+                            </label>
+
+                            <label>
+                                Date
+                                <input name="playdate" type="date" value="<?php echo $session['PlayDateText']; ?>" required>
+                            </label>
+
+                            <label>
+                                Start time
+                                <input name="starttime" type="time" value="<?php echo $session['StartTimeText']; ?>" required>
+                            </label>
+
+                            <label>
+                                End time
+                                <input name="endtime" type="time" value="<?php echo $session['EndTimeText']; ?>" required>
+                            </label>
+
+                            <label>
+                                Fee per player
+                                <input name="fee" type="number" min="0" step="0.01" value="<?php echo $session['Fee']; ?>" required>
+                            </label>
+
+                            <label>
+                                Player capacity
+                                <input name="playercapacity" type="number" min="1" step="1" value="<?php echo $session['PlayerCapacity']; ?>" required>
+                            </label>
+
+                            <label>
+                                Session status
+                                <select name="isactive" required>
+                                    <option value="1" <?php echo $activeSelected; ?>>Active</option>
+                                    <option value="0" <?php echo $pausedSelected; ?>>Paused</option>
+                                </select>
+                            </label>
+
+                            <figure class="manager-preview-image manager-field-wide mb-0">
+                                <?php echo $previewImage; ?>
+                            </figure>
+
+                            <label class="manager-image-upload-field manager-field-wide">
+                                Session image
+                                <span class="manager-image-upload-button">
+                                    <i class="fa-solid fa-camera" aria-hidden="true"></i>
+                                    Change image
+                                </span>
+                                <input class="manager-image-input" name="openplay_image" type="file" accept=".jpg,.jpeg,.png,.gif,.webp" data-session-image-file>
+                                <small data-session-image-filename>No new image selected. The current photo will be kept.</small>
+                                <small>JPG, PNG, GIF, or WebP.</small>
+                            </label>
+
+                            <button class="manager-button manager-field-wide" type="submit">
+                                Save session changes
+                            </button>
+                        </form>
+
+                        <form action="manager.php#open-play" method="POST" onsubmit="return confirm('Delete this open-play session?');">
+                            <?php echo $hidden; ?>
+                            <input type="hidden" name="manager_action" value="delete_openplay">
+                            <input type="hidden" name="sessionid" value="<?php echo $sessionID; ?>">
+                            <button class="manager-remove-button" type="submit">Delete session</button>
+                        </form>
+
+                        <section class="mt-4">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <h4 class="h5 fw-bold mb-0">Player roster</h4>
+                                <span class="manager-status"><?php echo $rosterCount; ?> players</span>
+                            </div>
+
+                            <?php if ($rosterCount == 0) { ?>
+                                <p class="text-secondary mt-3 mb-0">No players have joined this session yet.</p>
+                            <?php } else { ?>
+                                <div class="table-responsive mt-3">
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Player</th>
+                                                <th scope="col">Email</th>
+                                                <th scope="col">Slots</th>
+                                                <th scope="col">Joined</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php echo $rosterRows; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php } ?>
+                        </section>
+                    </article>
+                <?php
+                }
+                if ($sessionsfound == 0) {
+                    echo '<section class="manager-empty-state">
+                            <h3>No open-play sessions yet</h3>
+                            <p>Use the form above to create one. Submit it again to add more sessions.</p>
+                          </section>';
+                }
+                ?>
             </section>
         </section>
 
@@ -1390,17 +1074,33 @@ foreach ($sessionRows as $session) {
             <section class="manager-form-card">
                 <h3>Block court hours</h3>
 
-                <form class="manager-form-grid" action="manager.php#unavailable-hours" method="POST">
+                <form class="manager-form-grid" id="manager-block-hours-form" action="manager.php#unavailable-hours" method="POST">
+                    <?php echo $hidden; ?>
                     <input type="hidden" name="manager_action" value="block_hours">
 
                     <label>
                         Court name
-                        <input name="courtname" type="text" required>
+                        <select name="courtname" id="manager-block-court" required>
+                            <option value="">Choose one of your courts</option>
+                            <?php
+                            while ($court = sqlsrv_fetch_array($resultCourts2)) {
+                                echo '<option value="' . $court['courtname'] . '"
+                                              data-city="' . $court['city'] . '"
+                                              data-opening="' . $court['OpeningTimeText'] . '"
+                                              data-closing="' . $court['ClosingTimeText'] . '">'
+                                      . $court['courtname'] . ' &middot; ' . $court['city'] .
+                                     '</option>';
+                            }
+                            ?>
+                        </select>
+                        <?php if ($courtCount == 0) { ?>
+                            <small>Add a court rental first to block its schedule.</small>
+                        <?php } ?>
                     </label>
 
                     <label>
                         City
-                        <input name="city" type="text" required>
+                        <input type="text" id="manager-block-city" name="city" readonly required>
                     </label>
 
                     <label>
@@ -1409,13 +1109,11 @@ foreach ($sessionRows as $session) {
                     </label>
 
                     <label>
-                        Start time
-                        <input name="starttime" type="time" required>
-                    </label>
-
-                    <label>
-                        End time
-                        <input name="endtime" type="time" required>
+                        One-hour schedule
+                        <select name="starttime" id="manager-block-time" required disabled>
+                            <option value="">Choose a court first</option>
+                        </select>
+                        <small id="manager-block-time-help">Time choices follow the selected court's saved opening hours.</small>
                     </label>
 
                     <label class="manager-field-wide">
@@ -1423,8 +1121,8 @@ foreach ($sessionRows as $session) {
                         <input name="blockreason" type="text" placeholder="Maintenance, holiday, or other closure" required>
                     </label>
 
-                    <button class="manager-button manager-field-wide" type="submit">
-                        Block these hours
+                    <button class="manager-button manager-field-wide" type="submit" <?php if ($courtCount == 0) { echo "disabled"; } ?>>
+                        Block this one-hour slot
                     </button>
                 </form>
             </section>
@@ -1432,32 +1130,29 @@ foreach ($sessionRows as $session) {
             <section class="manager-block-list">
                 <h3>Saved unavailable hours</h3>
 
-                <?php if (count($blockRows) > 0) { ?>
-                    <?php foreach ($blockRows as $block) { ?>
-                        <article class="manager-block-row">
+                <?php
+                $blocksfound = 0;
+                while ($block = sqlsrv_fetch_array($resultBlocks)) {
+                    $blocksfound = $blocksfound + 1;
+                    echo '<article class="manager-block-row">
                             <section>
-                                <h4>
-                                    <?php echo htmlspecialchars($block["CourtName"], ENT_QUOTES, "UTF-8"); ?>
-                                    ·
-                                    <?php echo htmlspecialchars($block["City"], ENT_QUOTES, "UTF-8"); ?>
-                                </h4>
-                                <p>
-                                    <?php echo htmlspecialchars($block["BlockDateText"], ENT_QUOTES, "UTF-8"); ?>,
-                                    <?php echo htmlspecialchars($block["StartTimeText"], ENT_QUOTES, "UTF-8"); ?>–<?php echo htmlspecialchars($block["EndTimeText"], ENT_QUOTES, "UTF-8"); ?>
-                                </p>
-                                <p><?php echo htmlspecialchars($block["BlockReason"], ENT_QUOTES, "UTF-8"); ?></p>
+                                <h4>' . $block['CourtName'] . ' &middot; ' . $block['City'] . '</h4>
+                                <p>' . $block['BlockDateText'] . ', ' . $block['StartTimeText'] . '&ndash;' . $block['EndTimeText'] . '</p>
+                                <p>' . $block['BlockReason'] . '</p>
                             </section>
 
                             <form action="manager.php#unavailable-hours" method="POST">
+                                ' . $hidden . '
                                 <input type="hidden" name="manager_action" value="remove_block">
-                                <input type="hidden" name="blockid" value="<?php echo (int)$block["BlockID"]; ?>">
+                                <input type="hidden" name="blockid" value="' . $block['BlockID'] . '">
                                 <button class="manager-remove-button" type="submit">Remove block</button>
                             </form>
-                        </article>
-                    <?php } ?>
-                <?php } else { ?>
-                    <p class="manager-empty-state">No unavailable hours have been added.</p>
-                <?php } ?>
+                          </article>';
+                }
+                if ($blocksfound == 0) {
+                    echo '<p class="manager-empty-state">No unavailable hours have been added.</p>';
+                }
+                ?>
             </section>
         </section>
 
@@ -1465,47 +1160,45 @@ foreach ($sessionRows as $session) {
             <header class="manager-panel-heading">
                 <section>
                     <p class="manager-eyebrow">BOOKING MONITOR</p>
-                    <h2>Recent court bookings</h2>
-                    <p>Recent reservations made on courts assigned to your host account.</p>
+                    <h2>Court bookings</h2>
+                    <p>Reservations made on courts assigned to your host account, newest first.</p>
                 </section>
             </header>
 
-            <?php if (count($courtBookingRows) > 0) { ?>
-                <?php foreach ($courtBookingRows as $booking) { ?>
-                    <article class="manager-booking-row">
+            <?php
+            $bookingsfound = 0;
+            while ($booking = sqlsrv_fetch_array($resultBookings)) {
+                $bookingsfound = $bookingsfound + 1;
+                echo '<article class="manager-booking-row">
                         <section>
-                            <h3><?php echo htmlspecialchars($booking["CourtName"], ENT_QUOTES, "UTF-8"); ?></h3>
-                            <p><?php echo htmlspecialchars($booking["City"], ENT_QUOTES, "UTF-8"); ?></p>
-                            <p>
-                                <?php echo htmlspecialchars($booking["PlayerName"], ENT_QUOTES, "UTF-8"); ?>
-                                ·
-                                <?php echo htmlspecialchars($booking["PlayerEmail"], ENT_QUOTES, "UTF-8"); ?>
-                            </p>
+                            <h3>' . $booking['CourtName'] . '</h3>
+                            <p>' . $booking['City'] . '</p>
+                            <p>' . $booking['PlayerName'] . ' &middot; ' . $booking['PlayerEmail'] . '</p>
                         </section>
 
                         <section class="manager-booking-time">
-                            <p><?php echo htmlspecialchars($booking["BookingDateText"], ENT_QUOTES, "UTF-8"); ?></p>
-                            <p><?php echo htmlspecialchars($booking["StartTimeText"], ENT_QUOTES, "UTF-8"); ?></p>
+                            <p>' . $booking['BookingDateText'] . '</p>
+                            <p>' . $booking['StartTimeText'] . '</p>
                         </section>
 
-                        <strong>₱<?php echo htmlspecialchars((string)$booking["HourlyRate"], ENT_QUOTES, "UTF-8"); ?></strong>
-                    </article>
-                <?php } ?>
-            <?php } else { ?>
-                <section class="manager-empty-state">
-                    <h3>No court bookings yet</h3>
-                    <p>Bookings for your court rentals will appear here.</p>
-                </section>
-            <?php } ?>
+                        <strong>&#8369;' . $booking['HourlyRate'] . '</strong>
+                      </article>';
+            }
+            if ($bookingsfound == 0) {
+                echo '<section class="manager-empty-state">
+                        <h3>No court bookings yet</h3>
+                        <p>Bookings for your court rentals will appear here.</p>
+                      </section>';
+            }
+            ?>
         </section>
 
         <footer class="manager-footer">
-            <p>© 2026 Paddle Petal. All rights reserved.</p>
+            <p>&copy; 2026 Paddle Petal. All rights reserved.</p>
         </footer>
     </main>
 
     <script>
-        /* Keep the court preview in sync with the edit form. */
         document.querySelectorAll(".manager-court-editor").forEach(function (form) {
             var priceInput = form.querySelector("input[data-preview-price]");
             var capacityInput = form.querySelector("input[data-preview-capacity]");
@@ -1528,7 +1221,7 @@ foreach ($sessionRows as $session) {
             }
 
             function updateCapacity() {
-                previewCapacity.textContent = capacityInput.value || "0";
+                previewCapacity.textContent = capacityInput.value || "1";
             }
 
             function updateStatus() {
@@ -1562,7 +1255,6 @@ foreach ($sessionRows as $session) {
             fileInput.addEventListener("change", updateImage);
         });
 
-        /* Preview an open-play image before the form is submitted. */
         document.querySelectorAll(".manager-session-image-editor").forEach(function (form) {
             var fileInput = form.querySelector("[data-session-image-file]");
             var previewImage = form.querySelector("[data-session-preview-image]");
@@ -1593,6 +1285,103 @@ foreach ($sessionRows as $session) {
                 }
             });
         });
+
+        (function () {
+            var courtSelect = document.getElementById("manager-block-court");
+            var cityInput = document.getElementById("manager-block-city");
+            var timeSelect = document.getElementById("manager-block-time");
+            var timeHelp = document.getElementById("manager-block-time-help");
+
+            if (!courtSelect || !cityInput || !timeSelect) {
+                return;
+            }
+
+            function toMinutes(timeText) {
+                var parts = (timeText || "").split(":");
+
+                if (parts.length < 2) {
+                    return -1;
+                }
+
+                var hour = parseInt(parts[0], 10);
+                var minute = parseInt(parts[1], 10);
+
+                if (Number.isNaN(hour) || Number.isNaN(minute)) {
+                    return -1;
+                }
+
+                return (hour * 60) + minute;
+            }
+
+            function padTimePart(value) {
+                return String(value).padStart(2, "0");
+            }
+
+            function formatClock(totalMinutes) {
+                var hour24 = Math.floor(totalMinutes / 60);
+                var minute = totalMinutes % 60;
+                var suffix = hour24 >= 12 ? "PM" : "AM";
+                var hour12 = hour24 % 12;
+
+                if (hour12 === 0) {
+                    hour12 = 12;
+                }
+
+                return hour12 + ":" + padTimePart(minute) + " " + suffix;
+            }
+
+            function loadCourtSchedule() {
+                var selectedOption = courtSelect.options[courtSelect.selectedIndex];
+                var city = selectedOption ? selectedOption.getAttribute("data-city") : "";
+                var opening = selectedOption ? selectedOption.getAttribute("data-opening") : "";
+                var closing = selectedOption ? selectedOption.getAttribute("data-closing") : "";
+
+                cityInput.value = city || "";
+                timeSelect.innerHTML = "";
+
+                var placeholder = document.createElement("option");
+                placeholder.value = "";
+                placeholder.textContent = city ? "Choose an hour to block" : "Choose a court first";
+                timeSelect.appendChild(placeholder);
+
+                var openingMinutes = toMinutes(opening);
+                var closingMinutes = toMinutes(closing);
+                var optionCount = 0;
+
+                if (openingMinutes >= 0 && closingMinutes > openingMinutes) {
+                    for (
+                        var startMinutes = openingMinutes;
+                        startMinutes + 60 <= closingMinutes;
+                        startMinutes += 60
+                    ) {
+                        var endMinutes = startMinutes + 60;
+                        var option = document.createElement("option");
+                        var hourValue = Math.floor(startMinutes / 60);
+                        var minuteValue = startMinutes % 60;
+
+                        option.value = padTimePart(hourValue) + ":" + padTimePart(minuteValue);
+                        option.textContent = formatClock(startMinutes) + " – " + formatClock(endMinutes);
+                        timeSelect.appendChild(option);
+                        optionCount++;
+                    }
+                }
+
+                timeSelect.disabled = optionCount === 0;
+
+                if (timeHelp) {
+                    if (!city) {
+                        timeHelp.textContent = "Time choices follow the selected court's saved opening hours.";
+                    } else if (optionCount === 0) {
+                        timeHelp.textContent = "This court has no complete one-hour slots in its saved hours.";
+                    } else {
+                        timeHelp.textContent = "Each choice blocks exactly one hour.";
+                    }
+                }
+            }
+
+            courtSelect.addEventListener("change", loadCourtSchedule);
+            loadCourtSchedule();
+        }());
     </script>
 </body>
 </html>
