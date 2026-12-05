@@ -18,7 +18,6 @@ a {
     text-decoration: none;
 }
 
-/* Keep the logo and account controls in the top header. */
 .manager-header {
     position: sticky;
     top: 0;
@@ -34,7 +33,6 @@ a {
     gap: 12px;
 }
 
-/* Brand logo and name. */
 .manager-brand {
     display: inline-flex;
     flex: 0 0 auto;
@@ -54,7 +52,6 @@ a {
     object-fit: contain;
 }
 
-/* Put the dashboard links in a fixed sidebar below the top header. */
 .manager-nav {
     position: fixed;
     top: 78px;
@@ -115,7 +112,6 @@ a {
     color: #1479d2;
 }
 
-/* Leave room for the sidebar beside the dashboard content. */
 .manager-page {
     width: calc(100% - 250px);
     max-width: none;
@@ -308,7 +304,6 @@ a {
     gap: 16px;
 }
 
-/* Separates each editable list from its form. */
 .manager-subsection-heading {
     margin: 22px 0 14px;
 }
@@ -439,7 +434,6 @@ a {
     margin: 0;
 }
 
-/* Court edit form and live court-booking card preview. */
 .manager-court-editor {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(250px, 0.8fr);
@@ -591,7 +585,6 @@ a {
     margin-right: 4px;
 }
 
-/* Narrow the sidebar and adjust the content as the viewport gets smaller. */
 @media (max-width: 1150px) {
     .manager-nav {
         width: 220px;
