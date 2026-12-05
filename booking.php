@@ -1,618 +1,361 @@
 <?php
-// Starts the player session and allows only player accounts to book or cancel.
-session_start();
-
-if (
-    !isset($_SESSION["accountrole"]) ||
-    strtolower($_SESSION["accountrole"]) !== "player"
-) {
-    header("Location: login.html");
-    exit;
-}
-
-date_default_timezone_set("Asia/Manila");
-
-/* Escapes text for the direct SQL string queries used in this project. */
-function sqlLiteralText($value)
-{
-    $value = str_replace("\0", "", (string)$value);
-    return "N'" . str_replace("'", "''", $value) . "'";
-}
-
-/* Converts a validated integer to a SQL integer literal. */
-function sqlLiteralInteger($value)
-{
-    return (string)(int)$value;
-}
-
-/* Converts a numeric value to a SQL decimal literal. */
-function sqlLiteralDecimal($value)
-{
-    return number_format((float)$value, 2, ".", "");
-}
-
-$playerEmail = trim($_SESSION["playeremail"] ?? "");
-$playerName = trim(
-    ($_SESSION["firstname"] ?? "") . " " . ($_SESSION["lastname"] ?? "")
-);
-
-$bookingType = trim($_POST["bookingtype"] ?? "");
-$bookingDate = trim($_POST["bookingdate"] ?? "");
-$bookingTime = trim($_POST["bookingtime"] ?? "");
-$courtName = trim($_POST["courtname"] ?? "");
-$city = trim($_POST["city"] ?? "");
-$sessionID = (int)($_POST["session_id"] ?? 0);
-$courtBookingID = (int)($_POST["courtbookingid"] ?? 0);
-$slotsToBook = max(1, (int)($_POST["slots_to_book"] ?? 1));
-
-$bookingSuccess = false;
-$bookingMessage = "";
-$bookingConfirmation = "";
-$bookingPlaceName = "";
-$bookingPrice = 0;
-$backLink = "profile.php";
-$timezone = new DateTimeZone("Asia/Manila");
 
 $serverName = "BRANIA\\SQLEXPRESS";
 $connectionOptions = [
     "Database" => "PADDLE PETAL",
-    "Uid" => "",
+    "UID" => "",
     "PWD" => ""
 ];
 
-$conn = sqlsrv_connect($serverName, $connectionOptions);
 
-if ($conn === false) {
-    die("The booking could not be processed. Check the database connection.");
+$conn = sqlsrv_connect($serverName, $connectionOptions);
+if ($conn == false) {
+    die(print_r(sqlsrv_errors(), true));
 }
 
-/* Cancels one upcoming court booking belonging to the signed-in player. */
-if ($_SERVER["REQUEST_METHOD"] === "POST" && $bookingType === "cancel_court") {
-    if ($playerEmail === "" || $courtBookingID < 1) {
-        $bookingMessage = "The court booking could not be identified.";
-    } elseif (sqlsrv_begin_transaction($conn) === false) {
-        $bookingMessage = "The cancellation could not be started. Please try again.";
-    } else {
-        $cancelSucceeded = false;
 
-        $findBookingSQL = "SELECT TOP 1
-                               CourtName,
-                               City,
-                               CONVERT(VARCHAR(10), BookingDate, 23) AS BookingDateText,
-                               CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
-                               HourlyRate
-                           FROM dbo.CourtBookings WITH (UPDLOCK, HOLDLOCK)
-                           WHERE CourtBookingID = " . sqlLiteralInteger($courtBookingID) . "
-                             AND PlayerEmail = " . sqlLiteralText($playerEmail) . "
-                             AND BookingStatus <> 'Cancelled'";
+$loginemail = "";
+$loginpassword = "";
+$bookingType = "";
+if ($_POST) {
+    $loginemail    = $_POST['loginemail'];
+    $loginpassword = $_POST['loginpassword'];
+    $bookingType   = $_POST['bookingtype'];
+}
 
-        $findBookingResult = sqlsrv_query($conn, $findBookingSQL);
 
-        if ($findBookingResult === false) {
-            $bookingMessage = "The court booking could not be checked.";
-        } else {
-            $courtBooking = sqlsrv_fetch_array($findBookingResult, SQLSRV_FETCH_ASSOC);
+$hidden = '<input type="hidden" name="loginemail" value="' . $loginemail . '">
+           <input type="hidden" name="loginpassword" value="' . $loginpassword . '">';
 
-            if (!is_array($courtBooking)) {
-                $bookingMessage = "This active court booking could not be found.";
-            } else {
-                $bookingPlaceName = trim((string)$courtBooking["CourtName"]);
-                $city = trim((string)$courtBooking["City"]);
-                $bookingDate = trim((string)$courtBooking["BookingDateText"]);
-                $bookingTime = trim((string)$courtBooking["StartTimeText"]);
-                $bookingPrice = (float)$courtBooking["HourlyRate"];
 
-                $courtStart = DateTime::createFromFormat(
-                    "!Y-m-d H:i",
-                    $bookingDate . " " . $bookingTime,
-                    $timezone
-                );
-                $now = new DateTime("now", $timezone);
+$sqlLogin = "SELECT * FROM dbo.Users WHERE playeremail = '$loginemail' AND playerpassword = '$loginpassword'";
+$ansLogin = sqlsrv_query($conn, $sqlLogin);
+$user = sqlsrv_fetch_array($ansLogin);
 
-                if ($courtStart === false || $courtStart <= $now) {
-                    $bookingMessage = "This court time has already started or passed.";
-                } else {
-                    $cancelSQL = "UPDATE dbo.CourtBookings
-                                  SET BookingStatus = 'Cancelled'
-                                  WHERE CourtBookingID = " . sqlLiteralInteger($courtBookingID) . "
-                                    AND PlayerEmail = " . sqlLiteralText($playerEmail) . "
-                                    AND BookingStatus <> 'Cancelled'";
+$found = 0;
+if ($user != null) {
+    if (strtolower($user['accountrole']) == "player") {
+        $found = 1;
+    }
+}
+if ($found == 0) {
+    header("Location: login.html");
+    exit;
+}
+$playerName = $user['firstname'] . " " . $user['lastname'];
 
-                    $cancelResult = sqlsrv_query($conn, $cancelSQL);
 
-                    if ($cancelResult === false) {
-                        $bookingMessage = "The court booking could not be cancelled.";
-                    } elseif (sqlsrv_rows_affected($cancelResult) < 1) {
-                        $bookingMessage = "This court booking was already cancelled.";
-                    } else {
-                        $cancelSucceeded = true;
-                    }
-                }
+$sqlToday = "SELECT CONVERT(VARCHAR(10), GETDATE(), 23) AS TODAY,
+                    DATEPART(HOUR, GETDATE()) AS NOWHOUR,
+                    DATEPART(MINUTE, GETDATE()) AS NOWMINUTE";
+$ansToday = sqlsrv_query($conn, $sqlToday);
+$TodayArray = sqlsrv_fetch_array($ansToday);
+$today = $TodayArray['TODAY'];
+$nowminutes = $TodayArray['NOWHOUR'] * 60 + $TodayArray['NOWMINUTE'];
+
+
+$bookingSuccess = 0;
+$bookingMessage = "";
+$bookingConfirmation = "";
+$bookingPrice = 0;
+
+
+$backPage = "profile.php";
+$backFields = "";
+
+
+if ($bookingType == "cancel_court") {
+    $courtBookingID = $_POST['courtbookingid'];
+
+
+    $sql1 = "SELECT *,
+                    CONVERT(VARCHAR(10), BookingDate, 23) AS BookingDateText,
+                    CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
+                    DATEPART(HOUR, StartTime) AS StartHour,
+                    DATEPART(MINUTE, StartTime) AS StartMinute
+             FROM dbo.CourtBookings
+             WHERE CourtBookingID = '$courtBookingID'
+               AND PlayerEmail = '$loginemail'
+               AND BookingStatus = 'Confirmed'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $BOOKING = sqlsrv_fetch_array($ans1);
+
+
+    $started = 0;
+    if ($BOOKING != null) {
+        if ($BOOKING['BookingDateText'] < $today) {
+            $started = 1;
+        } else if ($BOOKING['BookingDateText'] == $today) {
+            if ($BOOKING['StartHour'] * 60 + $BOOKING['StartMinute'] <= $nowminutes) {
+                $started = 1;
             }
-        }
-
-        if ($cancelSucceeded && $bookingMessage === "") {
-            if (sqlsrv_commit($conn)) {
-                $bookingSuccess = true;
-            } else {
-                sqlsrv_rollback($conn);
-                $bookingMessage = "The cancellation could not be confirmed. Please try again.";
-            }
-        } else {
-            sqlsrv_rollback($conn);
         }
     }
 
-/* Books one court for one one-hour time slot. */
-} elseif ($_SERVER["REQUEST_METHOD"] === "POST" && $bookingType === "court") {
-    $backLink = "court-details.php?courtname=" . urlencode($courtName)
-        . "&city=" . urlencode($city)
-        . "&bookingdate=" . urlencode($bookingDate)
-        . "#available-schedule";
+    if ($BOOKING == null) {
+        $bookingMessage = "This active court booking could not be found.";
+    } else if ($started == 1) {
+        $bookingMessage = "This court time has already started or passed.";
+    } else {
 
-    $dateObject = DateTime::createFromFormat("!Y-m-d", $bookingDate, $timezone);
-    $timeObject = DateTime::createFromFormat("!H:i", $bookingTime, $timezone);
-    $now = new DateTime("now", $timezone);
+        $sql = "UPDATE dbo.CourtBookings SET BookingStatus = 'Cancelled'
+                WHERE CourtBookingID = '$courtBookingID' AND PlayerEmail = '$loginemail'";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $bookingSuccess = 1;
+            $bookingConfirmation = $BOOKING['CourtName'] . " - " . $BOOKING['BookingDateText'] . " at " . $BOOKING['StartTimeText'] . " - the court hour is available again.";
+        } else {
+            die(print_r(sqlsrv_errors(), true));
+        }
+    }
 
-    if ($playerEmail === "") {
-        $bookingMessage = "Your player account email could not be identified. Sign in again.";
-    } elseif ($courtName === "" || $city === "") {
-        $bookingMessage = "The selected court could not be identified.";
-    } elseif (
-        $dateObject === false ||
-        $dateObject->format("Y-m-d") !== $bookingDate ||
-        $bookingDate < date("Y-m-d")
-    ) {
+
+} else if ($bookingType == "court") {
+    $courtName   = $_POST['courtname'];
+    $city        = $_POST['city'];
+    $bookingDate = $_POST['bookingdate'];
+    $bookingTime = $_POST['bookingtime'];
+
+
+    $backPage = "court-details.php#available-schedule";
+    $backFields = '<input type="hidden" name="courtname" value="' . $courtName . '">
+                   <input type="hidden" name="city" value="' . $city . '">
+                   <input type="hidden" name="bookingdate" value="' . $bookingDate . '">';
+
+
+    $sql1 = "SELECT *,
+                    DATEPART(HOUR, opening_time) AS OPENHOUR,
+                    DATEPART(MINUTE, opening_time) AS OPENMINUTE,
+                    DATEPART(HOUR, closing_time) AS CLOSEHOUR,
+                    DATEPART(MINUTE, closing_time) AS CLOSEMINUTE
+             FROM dbo.Courts
+             WHERE courtname = '$courtName' AND city = '$city' AND availability = 'Available'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $COURT = sqlsrv_fetch_array($ans1);
+
+
+    $startminutes = 0;
+    $endTime = "";
+    if ($bookingTime != "") {
+        $sql2 = "SELECT DATEPART(HOUR, '$bookingTime') AS H, DATEPART(MINUTE, '$bookingTime') AS M";
+        $ans2 = sqlsrv_query($conn, $sql2);
+        $TimeArray = sqlsrv_fetch_array($ans2);
+        $startminutes = $TimeArray['H'] * 60 + $TimeArray['M'];
+
+        $endhour = $TimeArray['H'] + 1;
+        if ($endhour < 10) {
+            $endhour = "0" . $endhour;
+        }
+        $endminute = $TimeArray['M'];
+        if ($endminute < 10) {
+            $endminute = "0" . $endminute;
+        }
+        $endTime = $endhour . ":" . $endminute;
+    }
+
+
+    $openminutes = 0;
+    $closeminutes = 0;
+    if ($COURT != null) {
+        if ($COURT['opening_time'] != null && $COURT['closing_time'] != null) {
+            $openminutes = $COURT['OPENHOUR'] * 60 + $COURT['OPENMINUTE'];
+            $closeminutes = $COURT['CLOSEHOUR'] * 60 + $COURT['CLOSEMINUTE'];
+        }
+    }
+
+
+    $sql3 = "SELECT * FROM dbo.CourtUnavailableHours
+             WHERE CourtName = '$courtName' AND City = '$city' AND BlockDate = '$bookingDate'
+               AND StartTime < '$endTime' AND EndTime > '$bookingTime'";
+    $ans3 = sqlsrv_query($conn, $sql3);
+    $BLOCK = sqlsrv_fetch_array($ans3);
+
+
+    $sql4 = "SELECT COUNT(CourtBookingID) AS booked FROM dbo.CourtBookings
+             WHERE CourtName = '$courtName' AND City = '$city' AND BookingDate = '$bookingDate'
+               AND StartTime = '$bookingTime' AND BookingStatus = 'Confirmed'";
+    $ans4 = sqlsrv_query($conn, $sql4);
+    $BookedArray = sqlsrv_fetch_array($ans4);
+    $booked = $BookedArray['booked'];
+
+
+    if ($COURT == null) {
+        $bookingMessage = "This court is no longer available.";
+    } else if ($bookingDate == "" || $bookingDate < $today) {
         $bookingMessage = "Choose a valid booking date.";
-    } elseif (
-        $timeObject === false ||
-        $timeObject->format("H:i") !== $bookingTime
-    ) {
+    } else if ($bookingTime == "") {
         $bookingMessage = "Choose one valid court time.";
+    } else if ($bookingDate == $today && $startminutes <= $nowminutes) {
+        $bookingMessage = "The selected court time has already passed.";
+    } else if ($closeminutes == 0) {
+        $bookingMessage = "This court has no operating hours saved.";
+    } else if ($startminutes < $openminutes || $startminutes + 60 > $closeminutes) {
+        $bookingMessage = "Choose an hour within this court's operating hours.";
+    } else if ($BLOCK != null) {
+        $bookingMessage = "This court hour is blocked. Choose another time.";
+    } else if ($booked > 0) {
+        $bookingMessage = "This hour is already booked. Choose another time.";
     } else {
-        $requestedStart = DateTime::createFromFormat(
-            "!Y-m-d H:i",
-            $bookingDate . " " . $bookingTime,
-            $timezone
-        );
+        $bookingPrice = $COURT['price'];
 
-        if ($requestedStart === false || $requestedStart <= $now) {
-            $bookingMessage = "The selected court time has already passed.";
-        } elseif (sqlsrv_begin_transaction($conn) === false) {
-            $bookingMessage = "The booking could not be started. Please try again.";
+
+        $sql = "INSERT INTO dbo.CourtBookings
+                (CourtName, City, PlayerEmail, PlayerName, BookingDate, StartTime,
+                 HourlyRate, BookingStatus, CreatedAt)
+                VALUES ('$courtName', '$city', '$loginemail', '$playerName', '$bookingDate', '$bookingTime',
+                        '$bookingPrice', 'Confirmed', GETDATE())";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $bookingSuccess = 1;
+            $bookingConfirmation = $courtName . " - " . $bookingDate . " at " . $bookingTime;
         } else {
-            $courtInsertSucceeded = false;
+            die(print_r(sqlsrv_errors(), true));
+        }
+    }
 
-            $courtSQL = "SELECT TOP 1
-                             courtname,
-                             city,
-                             price,
-                             HostEmail,
-                             CONVERT(VARCHAR(5), opening_time, 108) AS opening_time_text,
-                             CONVERT(VARCHAR(5), closing_time, 108) AS closing_time_text
-                         FROM dbo.Courts WITH (UPDLOCK, HOLDLOCK)
-                         WHERE courtname = " . sqlLiteralText($courtName) . "
-                           AND city = " . sqlLiteralText($city) . "
-                           AND availability = 'Available'";
 
-            $courtResult = sqlsrv_query($conn, $courtSQL);
+} else if ($bookingType == "openplay") {
+    $sessionID   = $_POST['session_id'];
+    $slotsToBook = $_POST['slots_to_book'];
 
-            if ($courtResult === false) {
-                $bookingMessage = "The selected court could not be checked.";
-            } else {
-                $court = sqlsrv_fetch_array($courtResult, SQLSRV_FETCH_ASSOC);
 
-                if (!is_array($court)) {
-                    $bookingMessage = "This court is no longer available.";
-                } else {
-                    $bookingPlaceName = trim((string)$court["courtname"]);
-                    $city = trim((string)$court["city"]);
-                    $bookingPrice = (float)$court["price"];
-                    $hostEmail = trim((string)($court["HostEmail"] ?? ""));
-                    $openingTime = trim((string)($court["opening_time_text"] ?? ""));
-                    $closingTime = trim((string)($court["closing_time_text"] ?? ""));
+    $backPage = "openplay.php";
+    $backFields = '<input type="hidden" name="searchsessions" value="">';
 
-                    if ($openingTime === "" || $closingTime === "") {
-                        $bookingMessage = "This court has no operating hours saved.";
-                    } else {
-                        $openingObject = DateTime::createFromFormat("!H:i", $openingTime, $timezone);
-                        $closingObject = DateTime::createFromFormat("!H:i", $closingTime, $timezone);
-                        $slotEndObject = clone $timeObject;
-                        $slotEndObject->modify("+1 hour");
 
-                        if (
-                            $openingObject === false ||
-                            $closingObject === false ||
-                            $closingObject <= $openingObject
-                        ) {
-                            $bookingMessage = "The court's saved operating hours are invalid.";
-                        } elseif (
-                            $timeObject < $openingObject ||
-                            $slotEndObject > $closingObject
-                        ) {
-                            $bookingMessage = "Choose an hour within this court's operating hours.";
-                        } else {
-                            $slotEnd = $slotEndObject->format("H:i");
-                            $hostClause = "";
+    $sql1 = "SELECT *,
+                    CONVERT(VARCHAR(10), PlayDate, 23) AS PlayDateText,
+                    CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
+                    DATEPART(HOUR, StartTime) AS StartHour,
+                    DATEPART(MINUTE, StartTime) AS StartMinute
+             FROM dbo.HostOpenPlaySessions
+             WHERE SessionID = '$sessionID' AND IsActive = 1";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $SESSION = sqlsrv_fetch_array($ans1);
 
-                            if ($hostEmail !== "") {
-                                $hostClause = " AND HostEmail = " . sqlLiteralText($hostEmail);
-                            }
 
-                            $blockedSQL = "SELECT TOP 1 BlockID
-                                           FROM dbo.CourtUnavailableHours
-                                           WHERE CourtName = " . sqlLiteralText($bookingPlaceName) . "
-                                             AND City = " . sqlLiteralText($city) . "
-                                             AND BlockDate = " . sqlLiteralText($bookingDate) . "
-                                             " . $hostClause . "
-                                             AND StartTime < CAST(" . sqlLiteralText($slotEnd) . " AS time(0))
-                                             AND EndTime > CAST(" . sqlLiteralText($bookingTime) . " AS time(0))";
+    $sql2 = "SELECT COUNT(OpenPlayBookingID) AS booked FROM dbo.OpenPlayBookings
+             WHERE SessionID = '$sessionID' AND BookingStatus = 'Confirmed'";
+    $ans2 = sqlsrv_query($conn, $sql2);
+    $BookedArray = sqlsrv_fetch_array($ans2);
+    $bookedSlots = $BookedArray['booked'];
 
-                            $blockedResult = sqlsrv_query($conn, $blockedSQL);
+    $sql3 = "SELECT COUNT(OpenPlayBookingID) AS mine FROM dbo.OpenPlayBookings
+             WHERE SessionID = '$sessionID' AND PlayerEmail = '$loginemail' AND BookingStatus = 'Confirmed'";
+    $ans3 = sqlsrv_query($conn, $sql3);
+    $MineArray = sqlsrv_fetch_array($ans3);
+    $mySlots = $MineArray['mine'];
 
-                            if ($blockedResult === false) {
-                                $bookingMessage = "The court's unavailable hours could not be checked.";
-                            } else {
-                                $blockedRow = sqlsrv_fetch_array($blockedResult, SQLSRV_FETCH_ASSOC);
 
-                                if (is_array($blockedRow)) {
-                                    $bookingMessage = "This court hour is blocked. Choose another time.";
-                                } else {
-                                    $countSQL = "SELECT COUNT(*) AS BookedCount
-                                                 FROM dbo.CourtBookings
-                                                 WHERE CourtName = " . sqlLiteralText($bookingPlaceName) . "
-                                                   AND City = " . sqlLiteralText($city) . "
-                                                   AND BookingDate = " . sqlLiteralText($bookingDate) . "
-                                                   AND StartTime = CAST(" . sqlLiteralText($bookingTime) . " AS time(0))
-                                                   AND BookingStatus <> 'Cancelled'";
-
-                                    $countResult = sqlsrv_query($conn, $countSQL);
-
-                                    if ($countResult === false) {
-                                        $bookingMessage = "The selected court hour could not be checked.";
-                                    } else {
-                                        $countRow = sqlsrv_fetch_array($countResult, SQLSRV_FETCH_ASSOC);
-                                        $bookedCount = (int)($countRow["BookedCount"] ?? 0);
-
-                                        if ($bookedCount > 0) {
-                                            $bookingMessage = "This hour is already booked. Choose another time.";
-                                        } else {
-                                            $insertSQL = "INSERT INTO dbo.CourtBookings
-                                                          (CourtName, City, PlayerEmail, PlayerName,
-                                                           BookingDate, StartTime, HourlyRate,
-                                                           BookingStatus, CreatedAt)
-                                                          VALUES (
-                                                              " . sqlLiteralText($bookingPlaceName) . ",
-                                                              " . sqlLiteralText($city) . ",
-                                                              " . sqlLiteralText($playerEmail) . ",
-                                                              " . sqlLiteralText($playerName) . ",
-                                                              " . sqlLiteralText($bookingDate) . ",
-                                                              CAST(" . sqlLiteralText($bookingTime) . " AS time(0)),
-                                                              " . sqlLiteralDecimal($bookingPrice) . ",
-                                                              'Confirmed',
-                                                              SYSDATETIME()
-                                                          )";
-
-                                            $insertResult = sqlsrv_query($conn, $insertSQL);
-
-                                            if ($insertResult === false) {
-                                                $bookingMessage = "The court booking could not be saved.";
-                                            } else {
-                                                $courtInsertSucceeded = true;
-                                                $bookingSuccess = true;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+    $started = 0;
+    $remainingSlots = 0;
+    if ($SESSION != null) {
+        if ($SESSION['PlayDateText'] < $today) {
+            $started = 1;
+        } else if ($SESSION['PlayDateText'] == $today) {
+            if ($SESSION['StartHour'] * 60 + $SESSION['StartMinute'] <= $nowminutes) {
+                $started = 1;
             }
+        }
+        $remainingSlots = $SESSION['PlayerCapacity'] - $bookedSlots;
+    }
 
-            if ($courtInsertSucceeded && $bookingMessage === "") {
-                if (!sqlsrv_commit($conn)) {
-                    sqlsrv_rollback($conn);
-                    $bookingSuccess = false;
-                    $bookingMessage = "The court booking could not be confirmed. Please try again.";
-                }
-            } else {
-                sqlsrv_rollback($conn);
+
+    if ($SESSION == null) {
+        $bookingMessage = "This open-play session is no longer available.";
+    } else if ($started == 1) {
+        $bookingMessage = "This session has already started or passed.";
+    } else if ($slotsToBook < 1) {
+        $bookingMessage = "Choose a valid number of slots.";
+    } else if ($mySlots > 0) {
+        $bookingMessage = "You have already joined this open-play session.";
+    } else if ($slotsToBook > $remainingSlots) {
+        $bookingMessage = "There are only " . $remainingSlots . " slot(s) left.";
+    } else {
+        $sessionName = $SESSION['SessionName'];
+        $playDate = $SESSION['PlayDateText'];
+        $startTime = $SESSION['StartTimeText'];
+        $fee = $SESSION['Fee'];
+
+
+        $saved = 0;
+        while ($saved < $slotsToBook) {
+            $sql = "INSERT INTO dbo.OpenPlayBookings
+                    (SessionID, PlaceName, PlayerEmail, PlayerName, BookingDate, StartTime,
+                     Fee, BookingStatus, CreatedAt)
+                    VALUES ('$sessionID', '$sessionName', '$loginemail', '$playerName', '$playDate', '$startTime',
+                            '$fee', 'Confirmed', GETDATE())";
+            $result = sqlsrv_query($conn, $sql);
+            if ($result == false) {
+                die(print_r(sqlsrv_errors(), true));
+            }
+            $saved = $saved + 1;
+        }
+
+        $bookingSuccess = 1;
+        $bookingPrice = $fee * $slotsToBook;
+        $bookingConfirmation = $sessionName . " at " . $SESSION['CourtName'] . ", " . $SESSION['City']
+            . " - " . $playDate . " at " . $startTime . " - " . $slotsToBook . " slot(s)";
+    }
+
+
+} else if ($bookingType == "leave_openplay") {
+    $sessionID = $_POST['session_id'];
+
+
+    $sql1 = "SELECT *,
+                    CONVERT(VARCHAR(10), PlayDate, 23) AS PlayDateText,
+                    CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
+                    DATEPART(HOUR, StartTime) AS StartHour,
+                    DATEPART(MINUTE, StartTime) AS StartMinute
+             FROM dbo.HostOpenPlaySessions
+             WHERE SessionID = '$sessionID'";
+    $ans1 = sqlsrv_query($conn, $sql1);
+    $SESSION = sqlsrv_fetch_array($ans1);
+
+
+    $sql2 = "SELECT COUNT(OpenPlayBookingID) AS mine FROM dbo.OpenPlayBookings
+             WHERE SessionID = '$sessionID' AND PlayerEmail = '$loginemail' AND BookingStatus = 'Confirmed'";
+    $ans2 = sqlsrv_query($conn, $sql2);
+    $MineArray = sqlsrv_fetch_array($ans2);
+    $mySlots = $MineArray['mine'];
+
+
+    $started = 0;
+    if ($SESSION != null) {
+        if ($SESSION['PlayDateText'] < $today) {
+            $started = 1;
+        } else if ($SESSION['PlayDateText'] == $today) {
+            if ($SESSION['StartHour'] * 60 + $SESSION['StartMinute'] <= $nowminutes) {
+                $started = 1;
             }
         }
     }
 
-/* Joins an upcoming open-play session and reuses cancelled rows when available. */
-} elseif ($_SERVER["REQUEST_METHOD"] === "POST" && $bookingType === "openplay") {
-    $backLink = "openplay.php";
 
-    if ($playerEmail === "") {
-        $bookingMessage = "Your player account email could not be identified. Sign in again.";
-    } elseif ($sessionID < 1 || $slotsToBook < 1) {
-        $bookingMessage = "Choose a valid open-play session and number of slots.";
-    } elseif (sqlsrv_begin_transaction($conn) === false) {
-        $bookingMessage = "The open-play booking could not be started. Please try again.";
+    if ($SESSION == null) {
+        $bookingMessage = "The selected session could not be found.";
+    } else if ($started == 1) {
+        $bookingMessage = "This session has already started or passed.";
+    } else if ($mySlots == 0) {
+        $bookingMessage = "No active reservation was found for this session.";
     } else {
-        $openPlaySucceeded = false;
 
-        $sessionSQL = "SELECT
-                           SessionID,
-                           SessionName,
-                           CourtName,
-                           City,
-                           CONVERT(VARCHAR(10), PlayDate, 23) AS PlayDateText,
-                           CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText,
-                           Fee,
-                           PlayerCapacity
-                       FROM dbo.HostOpenPlaySessions WITH (UPDLOCK, HOLDLOCK)
-                       WHERE SessionID = " . sqlLiteralInteger($sessionID) . "
-                         AND IsActive = 1";
-
-        $sessionResult = sqlsrv_query($conn, $sessionSQL);
-
-        if ($sessionResult === false) {
-            $bookingMessage = "The selected open-play session could not be checked.";
+        $sql = "UPDATE dbo.OpenPlayBookings SET BookingStatus = 'Cancelled'
+                WHERE SessionID = '$sessionID' AND PlayerEmail = '$loginemail' AND BookingStatus = 'Confirmed'";
+        $result = sqlsrv_query($conn, $sql);
+        if ($result) {
+            $bookingSuccess = 1;
+            $bookingConfirmation = $SESSION['SessionName'] . " - " . $SESSION['PlayDateText'] . " at " . $SESSION['StartTimeText']
+                . " - " . $mySlots . " slot(s) are available again.";
         } else {
-            $session = sqlsrv_fetch_array($sessionResult, SQLSRV_FETCH_ASSOC);
-
-            if (!is_array($session)) {
-                $bookingMessage = "This open-play session is no longer available.";
-            } else {
-                $bookingPlaceName = trim((string)$session["SessionName"]);
-                $courtName = trim((string)$session["CourtName"]);
-                $city = trim((string)$session["City"]);
-                $bookingDate = trim((string)$session["PlayDateText"]);
-                $bookingTime = trim((string)$session["StartTimeText"]);
-                $slotFee = (float)$session["Fee"];
-                $capacity = (int)$session["PlayerCapacity"];
-
-                $sessionStart = DateTime::createFromFormat(
-                    "!Y-m-d H:i",
-                    $bookingDate . " " . $bookingTime,
-                    $timezone
-                );
-
-                if ($sessionStart === false || $sessionStart <= new DateTime("now", $timezone)) {
-                    $bookingMessage = "This session has already started or passed.";
-                } elseif ($capacity < 1) {
-                    $bookingMessage = "This session has no available player slots.";
-                } else {
-                    $activeCountSQL = "SELECT COUNT(*) AS BookedCount
-                                       FROM dbo.OpenPlayBookings
-                                       WHERE SessionID = " . sqlLiteralInteger($sessionID) . "
-                                         AND BookingStatus <> 'Cancelled'";
-
-                    $activeCountResult = sqlsrv_query($conn, $activeCountSQL);
-
-                    if ($activeCountResult === false) {
-                        $bookingMessage = "The session capacity could not be checked.";
-                    } else {
-                        $activeCountRow = sqlsrv_fetch_array($activeCountResult, SQLSRV_FETCH_ASSOC);
-                        $activeSlots = (int)($activeCountRow["BookedCount"] ?? 0);
-                        $remainingSlots = max(0, $capacity - $activeSlots);
-
-                        $duplicateSQL = "SELECT TOP 1 OpenPlayBookingID
-                                         FROM dbo.OpenPlayBookings
-                                         WHERE SessionID = " . sqlLiteralInteger($sessionID) . "
-                                           AND PlayerEmail = " . sqlLiteralText($playerEmail) . "
-                                           AND BookingStatus <> 'Cancelled'";
-
-                        $duplicateResult = sqlsrv_query($conn, $duplicateSQL);
-
-                        if ($duplicateResult === false) {
-                            $bookingMessage = "Your existing session booking could not be checked.";
-                        } else {
-                            $activePlayerBooking = sqlsrv_fetch_array(
-                                $duplicateResult,
-                                SQLSRV_FETCH_ASSOC
-                            );
-
-                            if (is_array($activePlayerBooking)) {
-                                $bookingMessage = "You have already joined this open-play session.";
-                            } elseif ($slotsToBook > $remainingSlots) {
-                                $bookingMessage = "There are only " . $remainingSlots . " slot(s) left.";
-                            } else {
-                                /*
-                                 * Reuse cancelled rows for this player and session.
-                                 * This allows rebooking when the database has a unique
-                                 * constraint on SessionID and PlayerEmail.
-                                 */
-                                $cancelledSQL = "SELECT TOP (" . sqlLiteralInteger($slotsToBook) . ")
-                                                     OpenPlayBookingID
-                                                 FROM dbo.OpenPlayBookings WITH (UPDLOCK, HOLDLOCK)
-                                                 WHERE SessionID = " . sqlLiteralInteger($sessionID) . "
-                                                   AND PlayerEmail = " . sqlLiteralText($playerEmail) . "
-                                                   AND BookingStatus = 'Cancelled'
-                                                 ORDER BY OpenPlayBookingID";
-
-                                $cancelledResult = sqlsrv_query($conn, $cancelledSQL);
-
-                                if ($cancelledResult === false) {
-                                    $bookingMessage = "Your cancelled session booking could not be checked.";
-                                } else {
-                                    $cancelledIDs = array();
-
-                                    while ($cancelledRow = sqlsrv_fetch_array(
-                                        $cancelledResult,
-                                        SQLSRV_FETCH_ASSOC
-                                    )) {
-                                        $cancelledIDs[] = (int)$cancelledRow["OpenPlayBookingID"];
-                                    }
-
-                                    $reusedCount = count($cancelledIDs);
-
-                                    if ($reusedCount > 0) {
-                                        $safeIDs = array_map("intval", $cancelledIDs);
-
-                                        $reactivateSQL = "UPDATE dbo.OpenPlayBookings
-                                                          SET BookingStatus = 'Confirmed',
-                                                              CreatedAt = SYSDATETIME(),
-                                                              PlayerName = " . sqlLiteralText($playerName) . ",
-                                                              PlaceName = " . sqlLiteralText($bookingPlaceName) . ",
-                                                              BookingDate = " . sqlLiteralText($bookingDate) . ",
-                                                              StartTime = CAST(" . sqlLiteralText($bookingTime) . " AS time(0)),
-                                                              Fee = " . sqlLiteralDecimal($slotFee) . "
-                                                          WHERE SessionID = " . sqlLiteralInteger($sessionID) . "
-                                                            AND PlayerEmail = " . sqlLiteralText($playerEmail) . "
-                                                            AND BookingStatus = 'Cancelled'
-                                                            AND OpenPlayBookingID IN (" . implode(",", $safeIDs) . ")";
-
-                                        $reactivateResult = sqlsrv_query($conn, $reactivateSQL);
-
-                                        if ($reactivateResult === false) {
-                                            $bookingMessage = "Your previous cancelled booking could not be reactivated.";
-                                        }
-                                    }
-
-                                    if ($bookingMessage === "") {
-                                        $newRowsNeeded = $slotsToBook - $reusedCount;
-
-                                        $insertSQL = "INSERT INTO dbo.OpenPlayBookings
-                                                      (SessionID, PlaceName, PlayerEmail, PlayerName,
-                                                       BookingDate, StartTime, Fee, BookingStatus, CreatedAt)
-                                                      VALUES (
-                                                          " . sqlLiteralInteger($sessionID) . ",
-                                                          " . sqlLiteralText($bookingPlaceName) . ",
-                                                          " . sqlLiteralText($playerEmail) . ",
-                                                          " . sqlLiteralText($playerName) . ",
-                                                          " . sqlLiteralText($bookingDate) . ",
-                                                          CAST(" . sqlLiteralText($bookingTime) . " AS time(0)),
-                                                          " . sqlLiteralDecimal($slotFee) . ",
-                                                          'Confirmed',
-                                                          SYSDATETIME()
-                                                      )";
-
-                                        for ($slotIndex = 0; $slotIndex < $newRowsNeeded; $slotIndex++) {
-                                            $insertResult = sqlsrv_query($conn, $insertSQL);
-
-                                            if ($insertResult === false) {
-                                                $bookingMessage = "The open-play booking could not be saved.";
-                                                break;
-                                            }
-                                        }
-
-                                        if ($bookingMessage === "") {
-                                            $bookingPrice = $slotFee * $slotsToBook;
-                                            $slotsToBook = $slotsToBook;
-                                            $openPlaySucceeded = true;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if ($openPlaySucceeded && $bookingMessage === "") {
-            if (sqlsrv_commit($conn)) {
-                $bookingSuccess = true;
-            } else {
-                sqlsrv_rollback($conn);
-                $bookingMessage = "The open-play booking could not be confirmed. Please try again.";
-            }
-        } else {
-            sqlsrv_rollback($conn);
+            die(print_r(sqlsrv_errors(), true));
         }
     }
 
-/* Cancels all active slots the player reserved for an upcoming open-play session. */
-} elseif ($_SERVER["REQUEST_METHOD"] === "POST" && $bookingType === "leave_openplay") {
-    $backLink = "profile.php";
-
-    if ($playerEmail === "" || $sessionID < 1) {
-        $bookingMessage = "The open-play reservation could not be identified.";
-    } elseif (sqlsrv_begin_transaction($conn) === false) {
-        $bookingMessage = "The cancellation could not be started. Please try again.";
-    } else {
-        $leaveSucceeded = false;
-
-        $sessionLockSQL = "SELECT
-                               SessionID,
-                               SessionName,
-                               CONVERT(VARCHAR(10), PlayDate, 23) AS PlayDateText,
-                               CONVERT(VARCHAR(5), StartTime, 108) AS StartTimeText
-                           FROM dbo.HostOpenPlaySessions WITH (UPDLOCK, HOLDLOCK)
-                           WHERE SessionID = " . sqlLiteralInteger($sessionID);
-
-        $sessionLockResult = sqlsrv_query($conn, $sessionLockSQL);
-
-        if ($sessionLockResult === false) {
-            $bookingMessage = "The selected session could not be checked.";
-        } else {
-            $session = sqlsrv_fetch_array($sessionLockResult, SQLSRV_FETCH_ASSOC);
-
-            if (!is_array($session)) {
-                $bookingMessage = "The selected session could not be found.";
-            } else {
-                $bookingPlaceName = trim((string)$session["SessionName"]);
-                $bookingDate = trim((string)$session["PlayDateText"]);
-                $bookingTime = trim((string)$session["StartTimeText"]);
-
-                $sessionStart = DateTime::createFromFormat(
-                    "!Y-m-d H:i",
-                    $bookingDate . " " . $bookingTime,
-                    $timezone
-                );
-
-                if ($sessionStart === false || $sessionStart <= new DateTime("now", $timezone)) {
-                    $bookingMessage = "This session has already started or passed.";
-                } else {
-                    $cancelSQL = "UPDATE dbo.OpenPlayBookings
-                                  SET BookingStatus = 'Cancelled'
-                                  WHERE SessionID = " . sqlLiteralInteger($sessionID) . "
-                                    AND PlayerEmail = " . sqlLiteralText($playerEmail) . "
-                                    AND BookingStatus <> 'Cancelled'";
-
-                    $cancelResult = sqlsrv_query($conn, $cancelSQL);
-
-                    if ($cancelResult === false) {
-                        $bookingMessage = "The open-play reservation could not be cancelled.";
-                    } elseif (sqlsrv_rows_affected($cancelResult) < 1) {
-                        $bookingMessage = "No active reservation was found for this session.";
-                    } else {
-                        $slotsToBook = (int)sqlsrv_rows_affected($cancelResult);
-                        $leaveSucceeded = true;
-                    }
-                }
-            }
-        }
-
-        if ($leaveSucceeded && $bookingMessage === "") {
-            if (sqlsrv_commit($conn)) {
-                $bookingSuccess = true;
-            } else {
-                sqlsrv_rollback($conn);
-                $bookingMessage = "The cancellation could not be confirmed. Please try again.";
-            }
-        } else {
-            sqlsrv_rollback($conn);
-        }
-    }
 } else {
     $bookingMessage = "Submit a booking or cancellation from your account.";
 }
-
-/* Prepares a clear confirmation for the Bootstrap modal. */
-if ($bookingSuccess && $bookingType === "court") {
-    $bookingConfirmation = $bookingPlaceName . " — " . $bookingDate . " at " . $bookingTime;
-} elseif ($bookingSuccess && $bookingType === "openplay") {
-    $bookingConfirmation = $bookingPlaceName
-        . " at " . $courtName . ", " . $city
-        . " — " . $bookingDate . " at " . $bookingTime
-        . " — " . $slotsToBook . " slot(s)";
-} elseif ($bookingSuccess && $bookingType === "cancel_court") {
-    $bookingConfirmation = $bookingPlaceName
-        . " — " . $bookingDate . " at " . $bookingTime
-        . " — the court hour is available again.";
-} elseif ($bookingSuccess && $bookingType === "leave_openplay") {
-    $bookingConfirmation = $bookingPlaceName
-        . " — " . $bookingDate . " at " . $bookingTime
-        . " — " . $slotsToBook . " slot(s) are available again.";
-}
-
-sqlsrv_close($conn);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -626,6 +369,7 @@ sqlsrv_close($conn);
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+    <link rel="stylesheet" href="forms.css">
     <link rel="stylesheet" href="court.css">
     <link rel="stylesheet" href="court-details.css">
 </head>
@@ -638,17 +382,28 @@ sqlsrv_close($conn);
             </a>
 
             <nav class="main-navigation" aria-label="Main navigation">
-                <a class="nav-link" href="court.php#courts">Book a court</a>
-                <a class="nav-link" href="openplay.php">Open play</a>
+                <form class="link-form" action="court.php#courts" method="POST">
+                    <?php echo $hidden; ?>
+                    <input type="hidden" name="searchcourts" value="">
+                    <button class="nav-link link-button" type="submit">Book a court</button>
+                </form>
+                <form class="link-form" action="openplay.php" method="POST">
+                    <?php echo $hidden; ?>
+                    <input type="hidden" name="searchsessions" value="">
+                    <button class="nav-link link-button" type="submit">Open play</button>
+                </form>
             </nav>
 
             <section class="account-controls">
-                <a class="profile-display text-decoration-none" href="profile.php">
-                    <strong class="profile-icon" aria-hidden="true">
-                        <i class="fa-regular fa-user"></i>
-                    </strong>
-                    <p class="profile-name"><?php echo htmlspecialchars($playerName, ENT_QUOTES, "UTF-8"); ?></p>
-                </a>
+                <form class="link-form" action="profile.php" method="POST">
+                    <?php echo $hidden; ?>
+                    <button class="profile-display text-decoration-none link-button" type="submit">
+                        <strong class="profile-icon" aria-hidden="true">
+                            <i class="fa-regular fa-user"></i>
+                        </strong>
+                        <p class="profile-name"><?php echo $playerName; ?></p>
+                    </button>
+                </form>
             </section>
         </section>
     </header>
@@ -656,15 +411,19 @@ sqlsrv_close($conn);
     <main class="container py-5">
         <h1 class="mb-3">Booking status</h1>
 
-        <?php if ($bookingMessage !== "") { ?>
+        <?php if ($bookingMessage != "") { ?>
             <section class="alert alert-danger" role="alert">
                 <h2 class="h5">Booking not completed</h2>
-                <p class="mb-3"><?php echo htmlspecialchars($bookingMessage, ENT_QUOTES, "UTF-8"); ?></p>
-                <a class="btn btn-primary" href="<?php echo htmlspecialchars($backLink, ENT_QUOTES, "UTF-8"); ?>">Back</a>
+                <p class="mb-3"><?php echo $bookingMessage; ?></p>
+                <form action="<?php echo $backPage; ?>" method="POST">
+                    <?php echo $hidden; ?>
+                    <?php echo $backFields; ?>
+                    <button class="btn btn-primary" type="submit">Back</button>
+                </form>
             </section>
         <?php } ?>
 
-        <?php if ($bookingSuccess) { ?>
+        <?php if ($bookingSuccess == 1) { ?>
             <p>Your request was completed successfully.</p>
         <?php } ?>
     </main>
@@ -675,9 +434,9 @@ sqlsrv_close($conn);
                 <header class="modal-header">
                     <h2 class="modal-title fs-5" id="booking-confirmation-title">
                         <?php
-                        if ($bookingType === "cancel_court") {
+                        if ($bookingType == "cancel_court") {
                             echo "Court booking cancelled";
-                        } elseif ($bookingType === "leave_openplay") {
+                        } else if ($bookingType == "leave_openplay") {
                             echo "Open-play reservation cancelled";
                         } else {
                             echo "Booking successful!";
@@ -690,9 +449,9 @@ sqlsrv_close($conn);
                 <section class="modal-body">
                     <p class="booking-success-message">
                         <?php
-                        if ($bookingType === "cancel_court") {
+                        if ($bookingType == "cancel_court") {
                             echo "Your court hour is available again.";
-                        } elseif ($bookingType === "leave_openplay") {
+                        } else if ($bookingType == "leave_openplay") {
                             echo "Your reserved session slots are available again.";
                         } else {
                             echo "Your booking was saved successfully.";
@@ -700,19 +459,19 @@ sqlsrv_close($conn);
                         ?>
                     </p>
 
-                    <p class="booking-confirmation-details">
-                        <?php echo htmlspecialchars($bookingConfirmation, ENT_QUOTES, "UTF-8"); ?>
-                    </p>
+                    <p class="booking-confirmation-details"><?php echo $bookingConfirmation; ?></p>
 
-                    <?php if ($bookingType === "court" || $bookingType === "openplay") { ?>
-                        <p class="booking-demo-note">
-                            Total fee: ₱<?php echo number_format((float)$bookingPrice, 2); ?>
-                        </p>
+                    <?php if ($bookingType == "court" || $bookingType == "openplay") { ?>
+                        <p class="booking-demo-note">Total fee: &#8369;<?php echo $bookingPrice; ?></p>
                     <?php } ?>
                 </section>
 
                 <footer class="modal-footer">
-                    <a class="btn btn-primary" href="<?php echo htmlspecialchars($backLink, ENT_QUOTES, "UTF-8"); ?>">Done</a>
+                    <form action="<?php echo $backPage; ?>" method="POST">
+                        <?php echo $hidden; ?>
+                        <?php echo $backFields; ?>
+                        <button class="btn btn-primary" type="submit">Done</button>
+                    </form>
                 </footer>
             </article>
         </section>
@@ -720,7 +479,7 @@ sqlsrv_close($conn);
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
 
-    <?php if ($bookingSuccess) { ?>
+    <?php if ($bookingSuccess == 1) { ?>
         <script>
             bootstrap.Modal.getOrCreateInstance(
                 document.getElementById("booking-confirmation-modal")
