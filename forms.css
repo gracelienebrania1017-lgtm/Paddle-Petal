@@ -1,0 +1,34 @@
+
+.link-form {
+    display: inline;
+    margin: 0;
+}
+
+.link-button {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+
+
+.court-card-form {
+    display: block;
+    height: 100%;
+}
+
+.court-card-form .court-card {
+    display: block;
+    width: 100%;
+    height: 100%;
+    text-align: left;
+}
+
+
+.main-navigation .link-form,
+.manager-nav .link-form {
+    display: flex;
+}
