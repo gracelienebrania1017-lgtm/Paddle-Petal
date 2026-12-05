@@ -1,28 +1,92 @@
 <?php
-session_start();
+$serverName = "BRANIA\\SQLEXPRESS";
+$connectionOptions = [
+    "Database" => "PADDLE PETAL",
+    "UID" => "",
+    "PWD" => ""
+];
 
-/* Displays registration errors and success messages in a popup. */
-function showRegistrationPopup($title, $message, $link, $linkText, $alertType)
-{
-    $safeTitle = htmlspecialchars($title, ENT_QUOTES, "UTF-8");
-    $safeMessage = htmlspecialchars($message, ENT_QUOTES, "UTF-8");
-    $safeLink = htmlspecialchars($link, ENT_QUOTES, "UTF-8");
-    $safeLinkText = htmlspecialchars($linkText, ENT_QUOTES, "UTF-8");
+$conn = sqlsrv_connect($serverName, $connectionOptions);
+if ($conn == false) {
+    die(print_r(sqlsrv_errors(), true));
+}
 
-    echo "<!DOCTYPE html>";
-    echo "<html lang='en'>";
-    echo "<head>";
-    echo "<meta charset='UTF-8'>";
-    echo "<meta name='viewport' content='width=device-width, initial-scale=1.0'>";
-    echo "<title>" . $safeTitle . " | Paddle Petal</title>";
+$firstname       = $_POST['firstname'];
+$lastname        = $_POST['lastname'];
+$accountrole     = $_POST['accountrole'];
+$skilllevel      = $_POST['skilllevel'];
+$dateofbirth     = $_POST['dateofbirth'];
+$contactnumber   = $_POST['contactnumber'];
+$playeremail     = $_POST['playeremail'];
+$city            = $_POST['city'];
+$playerpassword  = $_POST['playerpassword'];
+$confirmpassword = $_POST['confirmpassword'];
 
-    echo "<link rel='preconnect' href='https://fonts.googleapis.com'>";
-    echo "<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>";
-    echo "<link href='https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap' rel='stylesheet'>";
+$signupFormLink = "signup.html";
+if ($accountrole == "player") {
+    $signupFormLink = "signup-player.html";
+} else if ($accountrole == "host") {
+    $signupFormLink = "signup-host.html";
+}
 
-    echo "<link href='https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css' rel='stylesheet' crossorigin='anonymous'>";
+$sql1 = "SELECT COUNT(playeremail) AS emailcount FROM dbo.Users WHERE playeremail = '$playeremail'";
+$result1 = sqlsrv_query($conn, $sql1);
+$EmailArray = sqlsrv_fetch_array($result1);
+$emailcount = $EmailArray['emailcount'];
 
-    echo "<style>
+$success = 0;
+$alertType = "danger";
+if ($accountrole != "player" && $accountrole != "host") {
+    $title = "Choose an account type";
+    $message = "Return to signup and choose Player or Host.";
+} else if ($playerpassword != $confirmpassword) {
+    $title = "Registration failed";
+    $message = "Your passwords do not match.";
+} else if ($emailcount > 0) {
+    $title = "Registration failed";
+    $message = "This email is already registered.";
+} else {
+    if ($dateofbirth == "") {
+        $birthvalue = "NULL";
+    } else {
+        $birthvalue = "'$dateofbirth'";
+    }
+
+    $sql = "INSERT INTO dbo.Users
+            (firstname, lastname, accountrole, skilllevel, dateofbirth,
+             contactnumber, playeremail, city, playerpassword,
+             profilepicture, preferredsport)
+            VALUES ('$firstname', '$lastname', '$accountrole', '$skilllevel', $birthvalue,
+                    '$contactnumber', '$playeremail', '$city', '$playerpassword',
+                    NULL, 'Pickleball')";
+    $result = sqlsrv_query($conn, $sql);
+
+    if ($result) {
+        $success = 1;
+        $alertType = "success";
+        if ($accountrole == "host") {
+            $title = "Host account created";
+            $message = "Your host account is ready. Log in as Host, then create your court from the host dashboard.";
+        } else {
+            $title = "Player account created";
+            $message = "Welcome to Paddle Petal, " . $firstname . "! Your account is ready.";
+        }
+    } else {
+        die(print_r(sqlsrv_errors(), true));
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo $title; ?> | Paddle Petal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+    <style>
         body {
             min-height: 100vh;
             margin: 0;
@@ -80,26 +144,37 @@ function showRegistrationPopup($title, $message, $link, $linkText, $alertType)
             border-color: #102d55;
             background-color: #102d55;
         }
-    </style>";
+    </style>
+</head>
+<body>
+    <main>
+        <dialog class="signup-popup" id="signup-popup" aria-labelledby="popup-title">
+            <section class="alert alert-<?php echo $alertType; ?>" role="alert">
+                <h1 id="popup-title"><?php echo $title; ?></h1>
+                <p><?php echo $message; ?></p>
 
-    echo "</head>";
-    echo "<body>";
-    echo "<main>";
-    echo "<dialog class='signup-popup' id='signup-popup' aria-labelledby='popup-title'>";
-    echo "<section class='alert alert-" . $alertType . "' role='alert'>";
-    echo "<h1 id='popup-title'>" . $safeTitle . "</h1>";
-    echo "<p>" . $safeMessage . "</p>";
-    echo "<nav class='signup-popup-actions' aria-label='Registration options'>";
-    echo "<a class='btn btn-primary' href='" . $safeLink . "'>" . $safeLinkText . "</a>";
-    echo "<form method='dialog'>";
-    echo "<button class='btn btn-outline-secondary' type='submit'>Close</button>";
-    echo "</form>";
-    echo "</nav>";
-    echo "</section>";
-    echo "</dialog>";
-    echo "</main>";
+                <nav class="signup-popup-actions" aria-label="Registration options">
+                    <?php if ($success == 1 && $accountrole == "player") { ?>
+                        <form action="court.php" method="POST">
+                            <input type="hidden" name="loginemail" value="<?php echo $playeremail; ?>">
+                            <input type="hidden" name="loginpassword" value="<?php echo $playerpassword; ?>">
+                            <input type="hidden" name="searchcourts" value="">
+                            <button class="btn btn-primary" type="submit">Find a court</button>
+                        </form>
+                    <?php } else if ($success == 1) { ?>
+                        <a class="btn btn-primary" href="login.html">Go to log in</a>
+                    <?php } else { ?>
+                        <a class="btn btn-primary" href="<?php echo $signupFormLink; ?>">Try again</a>
+                    <?php } ?>
+                    <form method="dialog">
+                        <button class="btn btn-outline-secondary" type="submit">Close</button>
+                    </form>
+                </nav>
+            </section>
+        </dialog>
+    </main>
 
-    echo "<script>
+    <script>
         var registrationPopup = document.getElementById('signup-popup');
 
         if (registrationPopup && typeof registrationPopup.showModal === 'function') {
@@ -107,222 +182,6 @@ function showRegistrationPopup($title, $message, $link, $linkText, $alertType)
         } else if (registrationPopup) {
             registrationPopup.setAttribute('open', '');
         }
-    </script>";
-
-    echo "</body>";
-    echo "</html>";
-
-    exit;
-}
-
-// Escapes text before it is placed inside a SQL Server string literal.
-function signupSqlText($value)
-{
-    $value = str_replace("\0", "", (string)$value);
-    return "N'" . str_replace("'", "''", $value) . "'";
-}
-
-/* Sends direct visits back to the account-choice page. */
-if ($_SERVER['REQUEST_METHOD'] !== "POST") {
-    header("Location: signup.html");
-    exit;
-}
-
-/* Read the fields shared by player and host signup forms. */
-$firstname = trim($_POST['firstname'] ?? "");
-$lastname = trim($_POST['lastname'] ?? "");
-$accountrole = strtolower(trim($_POST['accountrole'] ?? ""));
-$skilllevel = trim($_POST['skilllevel'] ?? "");
-$dateofbirth = trim($_POST['dateofbirth'] ?? "");
-$contactnumber = trim($_POST['contactnumber'] ?? "");
-$playeremail = trim($_POST['playeremail'] ?? "");
-$city = trim($_POST['city'] ?? "");
-$playerpassword = $_POST['playerpassword'] ?? "";
-$confirmpassword = $_POST['confirmpassword'] ?? "";
-
-/* Select the correct retry page for the chosen signup form. */
-$signupFormLink = "signup.html";
-
-if ($accountrole === "player") {
-    $signupFormLink = "signup-player.html";
-} elseif ($accountrole === "host") {
-    $signupFormLink = "signup-host.html";
-} else {
-    showRegistrationPopup(
-        "Choose an account type",
-        "Return to signup and choose Player or Host.",
-        "signup.html",
-        "Choose account type",
-        "danger"
-    );
-}
-
-/* Check required account information. */
-if (
-    $firstname === "" ||
-    $lastname === "" ||
-    $skilllevel === "" ||
-    $playeremail === "" ||
-    $city === "" ||
-    $playerpassword === ""
-) {
-    showRegistrationPopup(
-        "Registration details needed",
-        "Complete all required account fields and try again.",
-        $signupFormLink,
-        "Try again",
-        "danger"
-    );
-}
-
-/* Check the password confirmation. */
-if ($playerpassword !== $confirmpassword) {
-    showRegistrationPopup(
-        "Registration failed",
-        "Your passwords do not match.",
-        $signupFormLink,
-        "Try again",
-        "danger"
-    );
-}
-
-/* Connect to the existing Paddle Petal database. */
-$serverName = "BRANIA\\SQLEXPRESS";
-$connectionOptions = [
-    "Database" => "PADDLE PETAL",
-    "Uid" => "",
-    "PWD" => ""
-];
-
-$conn = sqlsrv_connect($serverName, $connectionOptions);
-
-if ($conn === false) {
-    showRegistrationPopup(
-        "Registration failed",
-        "The database connection failed. Please try again.",
-        $signupFormLink,
-        "Try again",
-        "danger"
-    );
-}
-
-/* Check whether this email already exists in Users. */
-$checkSQL = "SELECT TOP 1 playeremail
-             FROM dbo.Users
-             WHERE LOWER(LTRIM(RTRIM(playeremail))) = LOWER(LTRIM(RTRIM(" . signupSqlText($playeremail) . ")))";
-
-$checkResult = sqlsrv_query($conn, $checkSQL);
-
-if ($checkResult === false) {
-    die(print_r(sqlsrv_errors(), true));
-}
-
-/*
- * SQLSRV returns an array when a matching user is found,
- * null when there are no matching rows, and false on a fetch error.
- */
-$existingUser = sqlsrv_fetch_array($checkResult, SQLSRV_FETCH_ASSOC);
-
-if ($existingUser === false) {
-    die(print_r(sqlsrv_errors(), true));
-}
-
-if (is_array($existingUser)) {
-    showRegistrationPopup(
-        "Registration failed",
-        "This email is already registered.",
-        $signupFormLink,
-        "Try again",
-        "danger"
-    );
-}
-
-/* Begin a transaction to save the new account. */
-if (sqlsrv_begin_transaction($conn) === false) {
-    showRegistrationPopup(
-        "Registration failed",
-        "The account could not be saved. Please try again.",
-        $signupFormLink,
-        "Try again",
-        "danger"
-    );
-}
-
-/* Insert the user account; hosts add court listings from the dashboard. */
-if ($dateofbirth === "") {
-    $dateSQLValue = "NULL";
-} else {
-    $dateSQLValue = signupSqlText($dateofbirth);
-}
-
-$sql = "INSERT INTO dbo.Users
-        (firstname, lastname, accountrole, skilllevel, dateofbirth,
-         contactnumber, playeremail, city, playerpassword,
-         profilepicture, preferredsport)
-        VALUES (
-            " . signupSqlText($firstname) . ",
-            " . signupSqlText($lastname) . ",
-            " . signupSqlText($accountrole) . ",
-            " . signupSqlText($skilllevel) . ",
-            " . $dateSQLValue . ",
-            " . signupSqlText($contactnumber) . ",
-            " . signupSqlText($playeremail) . ",
-            " . signupSqlText($city) . ",
-            " . signupSqlText($playerpassword) . ",
-            NULL,
-            " . signupSqlText("Pickleball") . "
-        )";
-
-$result = sqlsrv_query($conn, $sql);
-
-if ($result === false) {
-    sqlsrv_rollback($conn);
-
-    showRegistrationPopup(
-        "Registration failed",
-        "Your account could not be saved. Please check your details and try again.",
-        $signupFormLink,
-        "Try again",
-        "danger"
-    );
-}
-
-/* Commit the account record. */
-if (sqlsrv_commit($conn) === false) {
-    sqlsrv_rollback($conn);
-
-    showRegistrationPopup(
-        "Registration failed",
-        "Your account could not be completed. Please try again.",
-        $signupFormLink,
-        "Try again",
-        "danger"
-    );
-}
-
-/* Hosts log in and create their court from the dashboard after signup. */
-if ($accountrole === "host") {
-    showRegistrationPopup(
-        "Host account created",
-        "Your host account is ready. Log in as Host, then create your court from the host dashboard.",
-        "login.html",
-        "Go to log in",
-        "success"
-    );
-}
-
-/* Start player accounts at the court listings. */
-$_SESSION['accountrole'] = $accountrole;
-$_SESSION['firstname'] = $firstname;
-$_SESSION['lastname'] = $lastname;
-$_SESSION['playeremail'] = $playeremail;
-$_SESSION['skilllevel'] = $skilllevel;
-$_SESSION['dateofbirth'] = $dateofbirth;
-$_SESSION['contactnumber'] = $contactnumber;
-$_SESSION['city'] = $city;
-$_SESSION['profilepicture'] = "";
-$_SESSION['preferredsport'] = "Pickleball";
-
-header("Location: court.php");
-exit;
-?>
+    </script>
+</body>
+</html>
